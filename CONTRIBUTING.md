@@ -62,6 +62,10 @@ Events come straight from Wikidata:
 npm run data:events
 ```
 
+## Deploy
+
+`.github/workflows/deploy.yml` tests, builds and publishes the site to GitHub Pages. It never runs on its own. Maintainers turn on Pages once (Settings, Pages, Source: GitHub Actions), then start it from the Actions tab.
+
 ## Licence
 
 Gaia's code is under the [MIT License](LICENSE). By sending a change you agree to share it under the same licence. Only add code and packages whose licence allows that, so no GPL code.
