@@ -64,7 +64,7 @@ npm run data:events
 
 ## Licence
 
-Gaia's code is under [GPL-3.0](LICENSE). By sending a change you agree to share it under the same licence. Only add code and packages whose licence allows that.
+Gaia's code is under the [MIT License](LICENSE). By sending a change you agree to share it under the same licence. Only add code and packages whose licence allows that, so no GPL code.
 
 ## Before you send a change
 

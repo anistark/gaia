@@ -46,6 +46,6 @@ Then open the address it prints.
 
 ## Licence
 
-Gaia's own code is under the [GNU General Public License, version 3](LICENSE). You may use, change and share it. If you share a version of it, changed or not, you have to pass on its source code under the same licence. The data, images and fonts listed above keep their own licences.
+Gaia's own code is under the [MIT License](LICENSE). You may use, change and share it, also commercially, as long as you keep the copyright and licence notice. The data, images and fonts listed above keep their own licences.
 
 Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
