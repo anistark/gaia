@@ -1,0 +1,26 @@
+{
+  "name": "gaia",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "data:borders": "node --max-old-space-size=6000 scripts/build-borders.mjs",
+    "data:events": "node scripts/build-events.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
+    "maplibre-gl": "^6.23.1",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "mapshaper": "^0.8.40",
+    "polylabel": "^2.1.0",
+    "vite": "^8.4.6"
+  }
+}
