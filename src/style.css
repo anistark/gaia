@@ -365,18 +365,26 @@ dialog .brand { padding-left: 3px; font: 400 42px/1.2 var(--brand); letter-spaci
 .social a { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--soft); transition: color 0.2s, background 0.2s; }
 .social a:hover { color: var(--lamp); background: rgba(255, 255, 255, 0.12); }
 .social svg { width: 24px; height: 24px; fill: currentColor; }
-/* The logo stays put in the right half while the text scrolls on the left. The social links fill the gap under it. */
+.help-out { text-align: center; }
+.help-out h3 { margin: 0 0 4px; }
+.help-out p { color: var(--soft); }
+.ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+.ways a { display: grid; place-items: center; min-height: 44px; padding: 8px 10px; border: 1px solid var(--edge); border-bottom-color: var(--halation); border-radius: 4px; color: var(--lamp); text-decoration: none; transition: background 0.2s; }
+.ways a:hover { background: var(--emulsion); }
+/* The logo stays put in the right half while the text scrolls on the left. The social links and ways to help sit under it, and all of it is centred as one. */
 @media (min-width: 900px) {
-  dialog { --logo: min(42.5vw - 72px, 84vh - 180px); }
+  dialog { --below: 216px; --logo: min(42.5vw - 72px, 84vh - 64px - var(--below)); }
   dialog .scroll { padding: 40px calc(50% + 24px) 40px 44px; }
-  dialog .masthead img { position: absolute; top: 0; bottom: 0; left: 75%; width: var(--logo); height: auto; margin: auto 0; transform: translateX(-50%); }
-  .social { position: absolute; top: calc(50% + var(--logo) / 2); bottom: 0; left: 75%; transform: translateX(-50%); }
+  dialog .masthead img { position: absolute; top: calc(50% - (var(--logo) + var(--below)) / 2); left: 75%; width: var(--logo); height: auto; transform: translateX(-50%); }
+  .join { position: absolute; top: calc(50% + (var(--logo) - var(--below)) / 2); left: 75%; width: calc(50% - 48px); height: var(--below); padding-top: 16px; transform: translateX(-50%); }
+  .social { margin-bottom: 12px; }
 }
 /* With less room the text gets the full width and only the name sits beside the logo. */
 @media (max-width: 899px) {
   dialog .masthead { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; margin-bottom: 18px; }
   dialog .masthead img { width: 50%; height: auto; margin: 12px 0 0; }
   dialog .brand { margin: 12px 0 0; }
-  .social { margin-bottom: 18px; }
+  .social { margin-bottom: 12px; }
+  .join { margin-bottom: 24px; }
 }
 @media (max-width: 699px) { dialog { width: calc(100vw - 32px); } dialog .brand { font-size: 28px; } }
