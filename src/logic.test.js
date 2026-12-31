@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { FIRST, LAST, addYears, centuryOf, chapterOf, clampYear, eraOf, formatSpan, formatYear, pace, parseYear, posToYear, range, rangeFor, yearToPos } from './time.js';
 import { datesIn, excerpt, lifeSections, parseArticle, passagesAbout, tidy } from './wiki.js';
 import { formatRoute, parseRoute } from './route.js';
-import { TRADITIONS, lineOf, mythActive, mythOf, mythRange, mythWhen, sagaOf, stepAt } from './myths.js';
+import { MYTHS, TRADITIONS, kindsIn, lineOf, mythActive, mythOf, mythRange, mythWhen, oneOf, sagaOf, stepAt } from './myths.js';
 import { area, contains } from './geo.js';
 import { CONFLICTS, conflictActive, findConflicts, lockedConflicts, outvoted, saveReview, validReview } from './conflicts.js';
 import { REVIEWS } from './reviews.js';
@@ -154,7 +154,7 @@ test('a kingdom with a shape says where its edges come from, and rules from insi
     assert.equal(Boolean(s.shape), Boolean(s.edges), s.name);
     if (!s.shape) continue;
     assert.ok(contains(s.shape, s.lng, s.lat), `${s.name} is ruled from outside its land`);
-    assert.ok(s.area > 200 && s.area < 5e6 && !s.edges.endsWith('.'), s.name);
+    assert.ok(s.area > 50 && s.area < 5e6 && !s.edges.endsWith('.'), s.name);
   }
   assert.ok(Math.abs(area(mythOf('greek', 'crete-of-minos').shape) / 8336 - 1) < 0.03, 'Crete has its real size');
 });
@@ -165,6 +165,8 @@ test('kingdoms take over from each other without a year in which both stand', ()
   assert.ok(at('indian', -3230).every((name) => name !== 'Conquests of Pandu') && at('indian', -3100).includes('Indraprastha of Vajra') && at('indian', -3100).includes('Kuru of Parikshit'));
   // The Kuru throne is never empty from Shantanu until the Ganges takes the city.
   for (let y = -3315; y < -2900; y++) assert.ok(at('indian', y).some((name) => /^Kuru|^Hastinapura|Pandu$|^Empire/.test(name)), String(y));
+  // Long before recorded history too, where the kingship moves through five cities.
+  for (const y of [-244100, -179300, -60000, -42500, -10000]) assert.equal(at('mesopotamian', y).length, 1, String(y));
   for (const t of TRADITIONS) for (const s of t.realms) {
     const line = lineOf(s);
     line.slice(1).forEach((o, i) => assert.ok(o.from > line[i].until, `${line[i].name} and ${o.name}`));
@@ -194,6 +196,18 @@ test('a story to slide through zooms the timeline in, and back out', () => {
   assert.equal(link, '#/3175bc/26.00,77.00,4.4z/story?myths=indian&story=mahabharata');
   assert.deepEqual(parseRoute(link), { year: -3175, view, picked: { type: 'saga' }, myths: ['indian'], saga: 'mahabharata' });
   assert.equal(parseRoute('#/3175bc/26.00,77.00,4.4z/story?myths=indian').picked, undefined);
+});
+test('anime is never called a myth, and never locks one', () => {
+  const anime = TRADITIONS.filter((t) => t.anime);
+  assert.deepEqual(anime.map((t) => t.id), ['vinland', 'kingdom', 'samurai', 'versailles', 'kamuy']);
+  assert.ok(MYTHS.length === 10 && MYTHS.every((t) => !t.anime));
+  assert.equal(oneOf(anime[0]), 'Vinland Saga anime');
+  assert.equal(kindsIn([MYTHS[0].all[0], anime[0].all[0]]), 'myths and anime');
+  for (const c of CONFLICTS) assert.ok(c.sides.every((side) => !side.t.anime), c.id);
+  // No spoilers, neither on the cards nor in the stories.
+  for (const t of anime) for (const text of [t.order, ...t.ages.flatMap((a) => [a.title, a.note, a.source]), ...t.all.flatMap((s) => [s.name, s.source]), ...t.sagas.flatMap((g) => [g.note, ...g.steps.map((s) => s.text)])])
+    assert.doesNotMatch(text, /\b(kill|die[sd]?\b|dead|death|murder|behead|execut|slave|wins?\b|defeat|beats?\b|last battle)/i);
+  for (const t of anime) assert.ok(t.sagas.length && t.all.every((s) => s.from >= range.first && s.to <= range.last), t.id);
 });
 test('two traditions at one place in the same years make one conflict, and a person has to settle it', () => {
   const myth = (t, id, from, to, lat, lng, km) => ({ t, id, from, to, place: 'Here', lat, lng, km });

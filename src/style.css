@@ -11,7 +11,8 @@
   --halation: #e8562a;
   /* Pointers, each with the system one as a fallback. The numbers are the point that clicks. */
   --arrow: url("./cursors/arrow.svg") 3 3, default;
-  --link: url("./cursors/link.svg") 3 3, pointer;
+  --link: url("./cursors/link.svg") 11 11, pointer;
+  --grip: url("./cursors/grip.svg") 11 11, pointer;
   --globe: url("./cursors/globe.svg") 12 12, grab;
   --lock: url("./cursors/lock.svg") 12 12, pointer;
   --drag: url("./cursors/drag.svg") 12 12, grabbing;
@@ -33,6 +34,8 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--lamp); font: 400 15px/1.6 var(--font); font-variant-ligatures: none; -webkit-tap-highlight-color: transparent; }
 button, input, select { font: inherit; color: inherit; }
 html, dialog { cursor: var(--arrow); }
+/* The glove closes while you press. */
+:active { --link: var(--grip); }
 button, select, a, summary, input[type="checkbox"], #map .maplibregl-ctrl-attrib-button, #map .maplibregl-ctrl a { cursor: var(--link); }
 input:not([type="checkbox"]), #panel-body p, #about p, #about li { cursor: var(--text); }
 #map .maplibregl-canvas-container { cursor: var(--globe); }
@@ -186,7 +189,6 @@ option { background: var(--gate); }
 #saga-name { display: block; color: var(--myth); font-size: 14px; font-weight: 600; }
 #saga-leave { flex: none; padding: 0 14px; color: var(--soft); font-size: 14px; }
 #saga #saga-leave svg { display: none; }
-#saga-title { margin: 16px 0 2px; }
 #saga-list .stripes { flex: none; }
 .steps .row { align-items: baseline; }
 .steps .row-when { flex: 0 0 104px; max-width: none; text-align: left; }
@@ -196,20 +198,24 @@ option { background: var(--gate); }
 #lanes { display: block; width: 100%; height: var(--lanes); margin-top: 8px; cursor: var(--link); }
 #myths-menu { position: fixed; z-index: 4; top: 16px; right: 72px; width: 350px; }
 #myths-menu .scroll { padding: 14px 20px 16px; max-height: calc(100vh - 236px - var(--lanes)); overflow: auto; }
-#myth-list { margin-top: 6px; }
-#myth-list > div { display: flex; align-items: center; gap: 8px; }
-#myth-list label { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 38px; cursor: var(--link); }
-#myth-list input { flex: none; width: 17px; height: 17px; accent-color: var(--lamp); }
+#myth-list, #anime-list { margin-top: 6px; }
+#myths-menu h3 { margin: 0; font-size: 18px; text-align: center; }
+#myths-menu :is(#anime-title, #saga-title) { margin-top: 20px; }
+#saga-list { margin-top: 6px; }
+:is(#myth-list, #anime-list) > div { display: flex; align-items: center; gap: 8px; }
+:is(#myth-list, #anime-list) label { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 38px; cursor: var(--link); }
+:is(#myth-list, #anime-list) input { flex: none; width: 17px; height: 17px; accent-color: var(--lamp); }
 .stripes { flex: none; width: 28px; height: 14px; border: 1px solid var(--myth); background: repeating-linear-gradient(135deg, var(--myth) 0 2px, transparent 2px 6px); }
-#myth-list button { padding: 8px 0 8px 8px; color: var(--sky); font-size: 14px; transition: color 0.2s; }
-#myth-list button:hover { color: #fff; }
+:is(#myth-list, #anime-list) button, #myth-all { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--sky); transition: color 0.2s, background 0.2s; }
+:is(#myth-list, #anime-list) button:hover, #myth-all:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+:is(#myth-list, #anime-list) button svg, #myth-all svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #myth-now { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 14px; }
 .jump { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .jump button { min-height: 40px; border: 1px solid var(--edge); border-radius: 8px; font-size: 14px; transition: background 0.2s; }
 .jump button:hover { background: var(--emulsion); }
-.myth-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-#myth-all { padding: 6px 0; color: var(--sky); font-size: 14px; white-space: nowrap; transition: color 0.2s; }
-#myth-all:hover { color: #fff; }
+/* The icon sits over the tick boxes, and the title stays in the middle of the whole menu. */
+.myth-head { position: relative; display: grid; align-items: center; min-height: 36px; }
+#myth-all { position: absolute; left: -5px; }
 /* Red and solid means that two traditions clash and nobody has settled it. */
 .locked { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; border-color: var(--locked); border-radius: 8px; background: rgba(255, 36, 54, 0.16); }
 .locked[hidden] { display: none; }

@@ -21,6 +21,7 @@ Then open the address it prints.
 - **Explore a place:** click a state, an event or any spot on the globe to read about it.
 - **Search:** find an empire, event, person, place or year.
 - **Lay myths over history:** the star button lists ten traditions, such as Greek, Norse and Indian. Tick any of them and their stories and kingdoms appear on the globe and the timeline, in stripes, on top of the real ones.
+- **Add anime set in real history:** the same button lists Vinland Saga, Kingdom, The Elusive Samurai, The Rose of Versailles and Golden Kamuy. Their scenes appear at their years and places, over the real borders. The cards do not give the plot away, and the Wikipedia article stays closed until you open it.
 - **Slide through a story:** pick the Mahabharata, the Greek age of heroes, the road from Aeneas to the last king of Rome, or the Norse saga kings. The timeline zooms in on those years, and you can watch kingdoms grow, split and fall. The Ramayana shows Rama's journey from Ayodhya to Lanka instead, because tradition gives it no years.
 - **Settle conflicts:** when two ticked traditions claim the same place in the same years, it turns red with a lock. Open it, read both accounts and decide. Your decision stays in your browser.
 - **Change the view:** turn on 3D terrain, or choose what the map shows under Layers.
@@ -40,7 +41,7 @@ Then open the address it prints.
 - Many myths have a date in their own tradition, and the card names the source. Where nobody recorded one, the year is a guess and is marked "estimated".
 - The timeline grows when a ticked myth is older than 10,000 BC or still to come, and shrinks back when you untick it. Indian myths reach from 3.9 million BC to 428,899 AD. Out there the line is dashed, the steps are bigger, and only myths show, because no map covers those years.
 - The places of myths come from tradition. Some of these beliefs are living religions today.
-- No old map shows a kingdom of myth. Where a source says how far one reached, its land is drawn from those words, and the card tells you which. Where none does, it stays a circle. Either way it is a drawing, not a recorded border.
+- No old map shows a kingdom of myth. Each land is drawn from the words of a source. The card tells you which words, and which lines are a guess. It is a drawing, not a recorded border.
 - The satellite view shows the land as it is today.
 - The live glass and water effects look best in Chrome and similar browsers.
 

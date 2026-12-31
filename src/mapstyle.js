@@ -4,7 +4,7 @@
 // 3. Myths are always striped, in one colour for each tradition, and real states never are.
 // 4. Events burn bright in their own year and cool as time moves away from them.
 import { KINDS } from './data.js';
-import { COLOURS } from './myths.js';
+import { COLOURS, traditionOf } from './myths.js';
 
 export const FONT = 'JetBrains Mono Variable';
 // MapLibre reads weight and style from the first name only, so that one is a label and the real fonts follow.
@@ -40,7 +40,9 @@ const picked = ['case', ['boolean', ['feature-state', 'picked'], false], 1, 0];
 const isState = ['==', ['get', 'group'], 0];
 const isGroup = ['==', ['get', 'group'], 1];
 // The name of a myth, with a small second line when its year is a guess.
-const mythName = ['format', ['get', 'name'], {}, ['case', ['get', 'guess'], '\nestimated', ''], { 'font-scale': 0.78 }];
+const mythName = ['format', ['get', 'name'], {}, ['case', ['get', 'guess'], '\nestimated', ''], { 'font-scale': 0.88 }];
+// Leaving names are placed last, so they never keep a new one off the map.
+const inOrder = (key) => ['+', ['*', ['get', 'leaving'], 1e12], key];
 const byZoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
 const byArea = (...stops) => ['interpolate', ['linear'], ['get', 'area'], ...stops];
 
@@ -145,7 +147,7 @@ export const STYLE = {
 
     {
       id: 'people-names', type: 'symbol', source: 'peopleNames',
-      layout: { 'text-field': ['downcase', ['get', 'name']], 'text-font': ITALIC, 'text-size': byZoom(1, 10, 5, 13), 'text-max-width': 9, 'text-padding': 8 },
+      layout: { 'text-field': ['downcase', ['get', 'name']], 'text-font': ITALIC, 'symbol-sort-key': inOrder(0), 'text-size': byZoom(1, 9, 5, 10.5), 'text-max-width': 9, 'text-padding': 6 },
       paint: { 'text-color': '#ddd5c4', 'text-halo-color': 'rgba(8,8,10,0.7)', 'text-halo-width': 1.2, 'text-opacity': ['*', 0.8, shown] },
     },
     // Kingdoms of myth: stripes with a soft rim. The thin line only tells neighbours apart, and those lean their stripes the other way.
@@ -177,7 +179,7 @@ export const STYLE = {
       layout: {
         'icon-image': ['get', 'kind'], 'symbol-sort-key': ['get', 'order'], 'icon-padding': 0,
         'icon-size': byZoom(1, ['*', 0.4, ['get', 'size']], 6, ['*', 0.62, ['get', 'size']]),
-        'text-field': ['step', ['zoom'], '', 5, ['get', 'name']], 'text-font': ITALIC, 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10,
+        'text-field': ['step', ['zoom'], '', 5, ['get', 'name']], 'text-font': ITALIC, 'text-size': 10.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10,
       },
       paint: { 'icon-opacity': ['get', 'ink'], 'text-opacity': ['get', 'ink'], 'text-color': LAMP, 'text-halo-color': 'rgba(8,8,10,0.85)', 'text-halo-width': 1.4 },
     },
@@ -187,7 +189,7 @@ export const STYLE = {
       layout: {
         'icon-image': ['get', 'icon'], 'icon-size': byZoom(1, 0.36, 6, 0.6), 'icon-allow-overlap': true, 'icon-padding': 0, 'symbol-sort-key': ['get', 'nth'],
         'icon-offset': ['match', ['get', 'nth'], ...[[0, 0], [38, 0], [-38, 0], [0, -38], [38, -38], [-38, -38]].flatMap((o, i) => [i, ['literal', o]]), ['literal', [0, -76]]],
-        'text-field': ['step', ['zoom'], '', 2.6, ['case', ['==', ['get', 'nth'], 0], mythName, '']], 'text-font': ITALIC, 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10,
+        'text-field': ['step', ['zoom'], '', 2.6, ['case', ['==', ['get', 'nth'], 0], mythName, '']], 'text-font': ITALIC, 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10,
       },
       paint: { 'icon-opacity': shown, 'text-opacity': shown, 'text-color': ['get', 'colour'], 'text-halo-color': 'rgba(8,8,10,0.9)', 'text-halo-width': 1.6 },
     },
@@ -195,7 +197,7 @@ export const STYLE = {
       id: 'locks', type: 'symbol', source: 'locks',
       layout: {
         'icon-image': 'lock', 'icon-size': byZoom(1, 0.42, 6, 0.6), 'icon-allow-overlap': true, 'icon-padding': 0,
-        'text-field': ['step', ['zoom'], '', 2.6, ['format', 'Needs review\n', {}, ['get', 'claims'], { 'text-color': LAMP }]], 'text-font': ITALIC, 'text-size': 13,
+        'text-field': ['step', ['zoom'], '', 2.6, ['format', 'Needs review\n', {}, ['get', 'claims'], { 'text-color': LAMP }]], 'text-font': ITALIC, 'text-size': 11,
         'text-offset': [1.5, -0.6], 'text-anchor': 'top-left', 'text-justify': 'left', 'text-max-width': 20, 'text-optional': true,
       },
       paint: { 'icon-opacity': shown, 'text-opacity': shown, 'text-color': '#ff8088', 'text-halo-color': 'rgba(8,8,10,0.95)', 'text-halo-width': 1.8 },
@@ -206,17 +208,17 @@ export const STYLE = {
       id: 'names', type: 'symbol', source: 'names',
       layout: {
         'text-field': ['upcase', ['get', 'name']], 'text-font': ['case', isGroup, ['literal', ITALIC], ['literal', CAPS]],
-        'symbol-sort-key': ['-', ['*', ['get', 'group'], 1e9], ['get', 'area']],
-        'text-size': byZoom(1, ['case', isGroup, 9, byArea(0, 9, 1e6, 10.5, 1e7, 14)], 6, ['case', isGroup, 13, byArea(0, 12, 1e6, 15, 1e7, 20)]),
+        'symbol-sort-key': inOrder(['-', ['*', ['get', 'group'], 1e9], ['get', 'area']]),
+        'text-size': byZoom(1, ['case', isGroup, 8.5, byArea(0, 8.5, 1e6, 9, 1e7, 11.5)], 6, ['case', isGroup, 10.5, byArea(0, 10, 1e6, 12, 1e7, 16)]),
         'text-letter-spacing': ['case', isGroup, 0.18, byArea(0, 0.05, 1e6, 0.14, 1e7, 0.34)],
-        'text-line-height': 1.35, 'text-max-width': ['case', isGroup, 18, 9], 'text-padding': 5,
+        'text-line-height': 1.35, 'text-max-width': ['case', isGroup, 18, 9], 'text-padding': 3,
       },
       paint: { 'text-color': LAMP, 'text-halo-color': 'rgba(8,8,10,0.78)', 'text-halo-width': 1.5, 'text-halo-blur': 0.5, 'text-opacity': shown },
     },
     // Last, so it wins the room from the names of real states. Whoever ticks a myth came to see it.
     {
       id: 'realm-names', type: 'symbol', source: 'realmNames',
-      layout: { 'text-field': mythName, 'text-font': ITALIC, 'symbol-sort-key': ['get', 'order'], 'text-size': byZoom(1, 11, 6, 16), 'text-letter-spacing': 0.06, 'text-max-width': 9, 'text-offset': ['case', ['get', 'drawn'], ['literal', [0, 0]], ['literal', [0, -1.1]]], 'text-anchor': ['case', ['get', 'drawn'], 'center', 'bottom'], 'text-padding': 4 },
+      layout: { 'text-field': mythName, 'text-font': ITALIC, 'symbol-sort-key': inOrder(['get', 'order']), 'text-size': byZoom(1, 9.5, 6, 12.5), 'text-letter-spacing': 0.06, 'text-max-width': 9, 'text-offset': ['case', ['get', 'drawn'], ['literal', [0, 0]], ['literal', [0, -1.1]]], 'text-anchor': ['case', ['get', 'drawn'], 'center', 'bottom'], 'text-padding': 4 },
       paint: { 'text-color': ['get', 'colour'], 'text-halo-color': 'rgba(8,8,10,0.9)', 'text-halo-width': 1.6, 'text-opacity': shown },
     },
   ],
@@ -236,15 +238,17 @@ const SHAPES = {
 
 // Myths are stars: a full one for a traditional date, a hollow one for an estimate.
 const STAR = 'M12 1.500l2.700 7.800 7.800 2.700-7.800 2.700L12 22.500l-2.700-7.800L1.500 12l7.800-2.700z';
+// Anime gets a play mark instead of a star.
+const PLAY = 'M5.500 2.500l15.500 9.500-15.500 9.500z';
 export const starOf = (s) => `${s.estimated ? 'guess' : 'star'}-${s.t.id}`;
-const starSvg = (c, hollow) => `<path d="${STAR}" fill="${hollow ? INK : c}" stroke="${INK}" stroke-width="4.600" stroke-linejoin="round" paint-order="stroke"/>${hollow ? `<path d="${STAR}" fill="none" stroke="${c}" stroke-width="1.900" stroke-linejoin="round"/>` : ''}`;
+const starSvg = (c, hollow, d) => `<path d="${d}" fill="${hollow ? INK : c}" stroke="${INK}" stroke-width="4.600" stroke-linejoin="round" paint-order="stroke"/>${hollow ? `<path d="${d}" fill="none" stroke="${c}" stroke-width="1.900" stroke-linejoin="round"/>` : ''}`;
 
 const LOCK = `<circle cx="12" cy="12" r="10.500" fill="${LOCKED}" stroke="${INK}" stroke-width="1.500"/><path d="M9 11V8.800a3 3 0 0 1 6 0V11" fill="none" stroke="#fff" stroke-width="1.800"/><rect x="7.300" y="10.800" width="9.400" height="6.900" rx="1.200" fill="#fff"/><path d="M12 13.300v2" stroke="${LOCKED}" stroke-width="1.700" stroke-linecap="round"/>`;
 
 function drawShape(kind) {
   if (kind === 'lock') return LOCK;
   const star = /^(star|guess)-(.+)$/.exec(kind);
-  if (star) return starSvg(COLOURS[star[2]], star[1] === 'guess');
+  if (star) return starSvg(COLOURS[star[2]], star[1] === 'guess', traditionOf(star[2]).anime ? PLAY : STAR);
   const [style, d] = SHAPES[kind];
   const c = KINDS[kind].colour;
   if (style === 'line') return `<g fill="none" stroke-linecap="square"><path d="${d}" stroke="${INK}" stroke-width="6.500"/><path d="${d}" stroke="${c}" stroke-width="3.400"/></g>`;

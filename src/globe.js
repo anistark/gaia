@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { KINDS, lasting } from './data.js';
 import { EMPTY, FONT, STYLE, addImages, starOf } from './mapstyle.js';
 import { modernCountries } from './places.js';
-import { mythWhen } from './myths.js';
+import { mythWhen, oneOf } from './myths.js';
 import { conflictTitle } from './conflicts.js';
 
 maplibregl.setWorkerUrl?.(workerUrl);
@@ -18,11 +18,12 @@ const QUIET = 0.65; // how far the other states step back when one is picked
 class Fader {
   constructor(map, sources) {
     this.map = map;
-    this.sources = sources; // [{ id, make }]
+    this.sources = sources; // [{ id, make, text }], where text marks the ones that carry names
     this.focus = null;
     this.items = new Map();
     this.waiting = null;
     this.busy = false;
+    this.stale = false; // true while the map still holds shapes that have faded out
   }
 
   has(id) {
@@ -48,7 +49,6 @@ class Fader {
       this.waiting = features;
       return;
     }
-    if (features.length) this.cleared = false;
     for (const item of this.items.values()) item.goal = 0;
     for (const f of features) {
       const item = this.items.get(f.id);
@@ -56,9 +56,12 @@ class Fader {
       else this.items.set(f.id, { f, o: 0, goal: 1 });
     }
     this.aim();
+    this.send(this.sources);
+  }
+
+  send(sources) {
     this.busy = true;
-    const list = [...this.items.values()].map((i) => i.f);
-    this.load(list).then(() => {
+    this.load(sources, [...this.items.values()]).then(() => {
       this.busy = false;
       this.run();
       if (this.waiting) {
@@ -70,17 +73,17 @@ class Fader {
   }
 
   // Waits until every tile holds the new shapes. Swapping shapes again before that makes MapLibre mix the two sets up.
-  async load(list) {
+  async load(sources, items) {
     const frame = () => new Promise((r) => requestAnimationFrame(r));
     const until = performance.now() + 4000;
     await Promise.race([
-      Promise.all(this.sources.map((s) => this.map.getSource(s.id).setData({ type: 'FeatureCollection', features: list.map(s.make) }))).catch(() => {}),
+      Promise.all(sources.map((s) => this.map.getSource(s.id).setData({ type: 'FeatureCollection', features: items.map((i) => s.make(i.f, !i.goal)) }))).catch(() => {}),
       new Promise((r) => setTimeout(r, 4000)),
     ]);
     // The tiles only start to reload on the frame after the data has arrived.
     await frame();
     do await frame();
-    while (performance.now() < until && !this.sources.every((s) => this.map.isSourceLoaded(s.id)));
+    while (performance.now() < until && !sources.every((s) => this.map.isSourceLoaded(s.id)));
   }
 
   run() {
@@ -92,7 +95,7 @@ class Fader {
       let moving = false;
       for (const [id, item] of this.items) {
         if (item.o === item.goal) {
-          if (item.goal === 0) this.items.delete(id);
+          if (item.goal === 0) this.stale = this.items.delete(id);
           continue;
         }
         item.o = item.goal > item.o ? Math.min(item.goal, item.o + step) : Math.max(item.goal, item.o - step);
@@ -101,17 +104,17 @@ class Fader {
         moving = true;
       }
       this.frame = moving ? requestAnimationFrame(tick) : null;
-      // Once everything has faded out, empty the map too. Invisible names would still push other markers away.
-      if (!moving && !this.items.size && !this.busy && !this.cleared) {
-        this.cleared = true;
-        this.set([]);
+      // Take the names of what has faded out off the map. Nobody sees them, but they would still keep other names away.
+      if (!moving && this.stale && !this.busy) {
+        this.stale = false;
+        this.send(this.items.size ? this.sources.filter((s) => s.text) : this.sources);
       }
     };
     this.frame = requestAnimationFrame(tick);
   }
 }
 
-const mythProps = (s) => ({ key: s.id, t: s.t.id, name: s.name, colour: s.t.colour, guess: s.estimated, tip: `${s.name}, ${s.t.name} myth, ${mythWhen(s)}${s.estimated ? ' (estimated)' : ''}` });
+const mythProps = (s) => ({ key: s.id, t: s.t.id, name: s.name, colour: s.t.colour, guess: s.estimated, tip: `${s.name}, ${oneOf(s.t)}, ${mythWhen(s)}${s.estimated ? ' (estimated)' : ''}` });
 function circle(lng, lat, km) {
   const r = km / 111.2;
   const ring = Array.from({ length: 65 }, (_, i) => {
@@ -122,7 +125,8 @@ function circle(lng, lat, km) {
 }
 
 const asIs = (f) => f;
-const asName = (f) => ({ type: 'Feature', id: f.id, geometry: { type: 'Point', coordinates: [f.properties.x, f.properties.y] }, properties: f.properties });
+// A name that is on its way out gives its room to the new ones.
+const asName = (f, leaving) => ({ type: 'Feature', id: f.id, geometry: { type: 'Point', coordinates: [f.properties.x, f.properties.y] }, properties: { ...f.properties, leaving: leaving ? 1 : 0 } });
 const asSeat = (f) => ({ type: 'Feature', id: f.id, geometry: f.properties.seat && { type: 'Point', coordinates: f.properties.seat }, properties: { colour: f.properties.colour } });
 
 export async function createGlobe({ view, onPick, onMove, onTravel, onProblem }) {
@@ -147,12 +151,12 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
   await new Promise((r) => (map.isStyleLoaded() ? r() : map.once('style.load', r)));
   await addImages(map);
 
-  const states = new Fader(map, [{ id: 'states', make: asIs }, { id: 'tints', make: asIs }, { id: 'names', make: asName }]);
-  const peoples = new Fader(map, [{ id: 'peoples', make: asIs }, { id: 'peopleNames', make: asName }]);
-  const realms = new Fader(map, [{ id: 'realms', make: asIs }, { id: 'realmNames', make: asName }, { id: 'seats', make: asSeat }]);
-  const myths = new Fader(map, [{ id: 'myths', make: asIs }]);
+  const states = new Fader(map, [{ id: 'states', make: asIs }, { id: 'tints', make: asIs }, { id: 'names', make: asName, text: true }]);
+  const peoples = new Fader(map, [{ id: 'peoples', make: asIs }, { id: 'peopleNames', make: asName, text: true }]);
+  const realms = new Fader(map, [{ id: 'realms', make: asIs }, { id: 'realmNames', make: asName, text: true }, { id: 'seats', make: asSeat }]);
+  const myths = new Fader(map, [{ id: 'myths', make: asIs, text: true }]);
   // The lock sits on the top edge of the red circle, clear of the names inside it.
-  const conflicts = new Fader(map, [{ id: 'conflicts', make: asIs }, { id: 'locks', make: asName }]);
+  const conflicts = new Fader(map, [{ id: 'conflicts', make: asIs }, { id: 'locks', make: asName, text: true }]);
   const tip = document.getElementById('tip');
   let hover = null;
 

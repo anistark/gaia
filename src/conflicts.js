@@ -1,5 +1,5 @@
 // Finds places that two traditions claim in the same years. Each one stays locked until a person settles it.
-import { TRADITIONS, mythActive } from './myths.js';
+import { MYTHS, mythActive } from './myths.js';
 import { REVIEWS } from './reviews.js';
 import { contains, distance } from './geo.js';
 
@@ -37,7 +37,8 @@ export function findConflicts(traditions) {
   return found;
 }
 
-export const CONFLICTS = findConflicts(TRADITIONS);
+// Anime stays out, because nobody claims that it happened.
+export const CONFLICTS = findConflicts(MYTHS);
 export const conflictOf = (id) => CONFLICTS.find((c) => c.id === id) ?? null;
 export const conflictTitle = (c) => `${c.sides[0].t.name} and ${c.sides[1].t.name} myths meet at ${c.place}`;
 export const conflictActive = (c, year, span) => c.sides.every((side) => side.list.some((s) => mythActive(s, year, span)));

@@ -1,10 +1,15 @@
 // The checklist of traditions, and the striped bands above the timeline that show when their myths happen.
 import { el } from './dom.js';
-import { TRADITIONS, mythActive, mythWhen } from './myths.js';
+import { MYTHS, TRADITIONS, kindsIn, manyOf, mythActive, mythWhen, oneOf } from './myths.js';
 import { conflictTitle, lockedConflicts } from './conflicts.js';
 import { LOCKED, iconSvg } from './mapstyle.js';
 
 const $ = (id) => document.getElementById(id);
+// Drawn as lines, like the tools on the right edge.
+const line = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const BOOK = line('M12 6.500C9.500 4.700 6.500 4.300 3 4.500v13.500c3.500-.2 6.500.200 9 2 2.500-1.800 5.500-2.200 9-2V4.500c-3.500-.2-6.500.200-9 2zM12 6.500V20');
+const TICK_ALL = line('M3 7.500h13.500V21H3zM7.500 3.500H21V17M6.500 14l2.500 2.500 4.500-5');
+const CLEAR_ALL = line('M3 7.500h13.500V21H3zM7.500 3.500H21V17M6.500 14.250h6.500');
 const REACH = 9; // how close a pointer must be to a mark, in px
 
 export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories, onMyth, onConflict, onSaga, onYear }) {
@@ -18,20 +23,23 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
     ticked[e.target.checked ? 'add' : 'delete'](t.id);
     onTick(t, e.target.checked);
   } }));
-  $('myth-list').append(...TRADITIONS.map((t, i) => el('div', {},
-    el('label', {}, boxes[i], el('span', { class: 'stripes', style: `--myth:${t.colour}` }), t.name),
-    el('button', { type: 'button', 'aria-label': `All ${t.name} stories`, onclick: () => onStories(t) }, 'Stories'))));
+  const row = (t) => el('div', {},
+    el('label', {}, boxes[TRADITIONS.indexOf(t)], el('span', { class: 'stripes', style: `--myth:${t.colour}` }), t.name),
+    el('button', { type: 'button', 'aria-label': `All ${manyOf(t)}`, title: `All ${manyOf(t)}`, svg: BOOK, onclick: () => onStories(t) }));
+  $('myth-list').append(...MYTHS.map(row));
+  $('anime-list').append(...TRADITIONS.filter((t) => t.anime).map(row));
 
+  // Selects the myths only. Anime is ticked by hand.
   const all = $('myth-all');
+  const every = () => MYTHS.every((t) => ticked.has(t.id));
   all.addEventListener('click', () => {
-    const on = ticked.size < TRADITIONS.length;
-    ticked.clear();
-    if (on) TRADITIONS.forEach((t) => ticked.add(t.id));
+    const on = !every();
+    MYTHS.forEach((t) => ticked[on ? 'add' : 'delete'](t.id));
     onTickAll(on);
   });
 
   $('saga-list').append(...TRADITIONS.flatMap((t) => t.sagas).map((s) => el('li', {}, el('button', { type: 'button', class: 'row', onclick: () => onSaga(s) },
-    el('span', { class: 'stripes', style: `--myth:${s.t.colour}` }), el('span', { class: 'row-name' }, s.name), el('span', { class: 'row-when' }, s.t.name)))));
+    el('span', { class: 'stripes', style: `--myth:${s.t.colour}` }), el('span', { class: 'row-name' }, s.name), el('span', { class: 'row-when' }, s.t.anime ? 'Anime' : s.t.name)))));
 
   // Goes through the locked places one by one.
   let turn = 0;
@@ -135,7 +143,7 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
     const hit = at(e);
     tip.hidden = !hit;
     if (!hit) return;
-    tip.textContent = hit.conflict ? `${conflictTitle(hit.conflict)}. Needs review` : `${hit.name}, ${hit.t.name} myth, ${mythWhen(hit.when)}${hit.when.estimated ? ' (estimated)' : ''}`;
+    tip.textContent = hit.conflict ? `${conflictTitle(hit.conflict)}. Needs review` : `${hit.name}, ${oneOf(hit.t)}, ${mythWhen(hit.when)}${hit.when.estimated ? ' (estimated)' : ''}`;
     tip.style.transform = `translate(${Math.min(e.clientX + 14, innerWidth - 290)}px, ${e.clientY - 60}px)`;
   });
   canvas.addEventListener('pointerleave', () => (tip.hidden = true));
@@ -150,7 +158,10 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
     paint,
     sync() {
       TRADITIONS.forEach((t, i) => (boxes[i].checked = ticked.has(t.id)));
-      all.textContent = ticked.size < TRADITIONS.length ? 'Select all' : 'Clear all';
+      const label = every() ? 'Clear all myths' : 'Select all myths';
+      all.innerHTML = every() ? CLEAR_ALL : TICK_ALL;
+      all.title = label;
+      all.setAttribute('aria-label', label);
       const locked = lockedConflicts(ticked).length;
       $('myth-locked').hidden = !locked;
       $('myth-locked').replaceChildren(el('span', { class: 'icon', svg: iconSvg('lock', 24) }), `${locked} ${locked === 1 ? 'conflict' : 'conflicts'} to review`);
@@ -159,8 +170,8 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
     // Tells the checklist how many ticked myths belong to this year.
     count(now, active) {
       year = now;
-      $('myth-now').textContent = !ticked.size ? 'Tick a tradition to see its myths on the globe and the timeline.'
-        : active.length ? `${active.length} ${active.length === 1 ? 'myth' : 'myths'} in this year.` : 'No ticked myth falls in this year.';
+      $('myth-now').textContent = !ticked.size ? 'Tick a name to see its stories on the globe and the timeline.'
+        : active.length ? `In this year: ${active.length} from the ticked ${kindsIn(active)}.` : 'Nothing you ticked falls in this year.';
       $('myth-back').disabled = $('myth-next').disabled = !ticked.size;
     },
     active: (now, span) => chosen().flatMap((t) => t.all.filter((s) => mythActive(s, now, span))),

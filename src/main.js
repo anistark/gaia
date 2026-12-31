@@ -16,7 +16,7 @@ import { download, slug, takePicture } from './picture.js';
 import { liquidGlass } from './glass.js';
 import { addBrand } from './brand.js';
 import { formatRoute, parseRoute } from './route.js';
-import { TRADITIONS, mythActive, mythOf, mythRange, mythWhen, sagaOf, stepAt, traditionOf } from './myths.js';
+import { TRADITIONS, manyOf, mythActive, mythOf, mythRange, mythWhen, oneOf, sagaOf, stepAt, traditionOf } from './myths.js';
 import { createMythLayer } from './mythlayer.js';
 import { conflictActive, conflictOf, conflictsWith, lockedConflicts, outvoted, reviewOf, saveReview } from './conflicts.js';
 
@@ -122,7 +122,8 @@ const span = () => (state.span !== 'auto' ? Number(state.span) : range.view ? 5 
 const activeEvents = () => events.filter((e) => isActive(e, state.year, span()));
 const drawEvents = () => globe.setEvents(activeEvents().filter((e) => state.kinds.has(e.k)), state.month, state.year, span());
 
-const activeMyths = () => mythLayer.active(state.year, span());
+// An anime packs its scenes into a few years, so while you slide through one, only those of the very year show.
+const activeMyths = () => mythLayer.active(state.year, state.saga?.t.anime ? 0 : span());
 function drawMyths() {
   const list = activeMyths();
   const lost = outvoted(state.myths);
@@ -283,12 +284,12 @@ function tickMyths(t, on) {
   if (!on && (state.picked?.t === t.id || conflictOf(state.picked?.id)?.sides.some((s) => s.t === t))) closePanel();
   const stretched = mythsChanged();
   say([on && stretched && reach(),
-    on && !t.all.some((s) => mythActive(s, state.year, span())) && `No ${t.name} myth falls in this year. Use Earlier myth and Later myth to find them.`].filter(Boolean).join(' '));
+    on && !t.all.some((s) => mythActive(s, state.year, span())) && `None of the ${manyOf(t)} falls in this year. Use Earlier and Later to find them.`].filter(Boolean).join(' '));
 }
 
 function tickAll(on) {
-  if (!on && state.saga) leaveSaga();
-  if (!on && ['myth', 'tradition', 'conflict'].includes(state.picked?.type)) closePanel();
+  if (!on && state.saga && !state.saga.t.anime) leaveSaga();
+  if (!on && ['myth', 'tradition', 'conflict'].includes(state.picked?.type) && !traditionOf(state.picked.t)?.anime) closePanel();
   if (mythsChanged() && on) say(reach());
 }
 function reach() {
@@ -441,11 +442,11 @@ async function search(text) {
     if (r) list.push({ name: plain(e.n), note: e.k === 'person' ? `Born ${formatYear(e.y)}` : formatYear(e.y), icon: e.k, score: r + Math.min(0.9, e.s / 300), run: () => openEvent(e) });
   }
   for (const t of TRADITIONS) {
-    const r = rank(`${t.name} myths`);
-    if (r) list.push({ name: `${t.name} myths`, note: 'Tradition', icon: `star-${t.id}`, score: r + 0.7, run: () => openTradition(t) });
+    const r = rank(t.anime ? `${t.name} anime` : `${t.name} myths`);
+    if (r) list.push({ name: t.anime ? t.name : `${t.name} myths`, note: t.anime ? 'Anime' : 'Tradition', icon: `star-${t.id}`, score: r + 0.7, run: () => openTradition(t) });
     for (const s of t.all) {
       const q = rank(s.name);
-      if (q) list.push({ name: s.name, note: `${t.name} myth, ${mythWhen(s)}`, icon: starOf(s), score: q + 0.55, run: () => openMyth(s) });
+      if (q) list.push({ name: s.name, note: `${oneOf(t)}, ${mythWhen(s)}`, icon: starOf(s), score: q + 0.55, run: () => openMyth(s) });
     }
   }
   const { features } = await modernCountries();

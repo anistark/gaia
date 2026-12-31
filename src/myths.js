@@ -5,8 +5,9 @@
 //   Without a place it happens outside this world, or nobody knows where.
 // An age is [name, note, when, Wikipedia article, stories].
 // The kingdoms are in realms.js.
-import { LAST, addYears, formatYear, rangeFor } from './time.js';
+import { LAST, formatYear, rangeFor } from './time.js';
 import { REALMS, SAGAS } from './realms.js';
+import { ANIME, ANIME_SAGAS } from './anime.js';
 import { area } from './geo.js';
 import SHAPES from './shapes.json' with { type: 'json' };
 
@@ -62,7 +63,7 @@ const LIST = [
       ['Aeneas', 'Aeneas', 'Troy', 39.957, 26.239],
       ['Dido', 'Dido', [-825, -814, 'Timaeus, who dates Carthage to 814 BC'], 'Carthage', 36.853, 10.323],
       ['The Sibyl', 'Cumaean Sibyl', 'Cumae', 40.849, 14.054],
-      ['Latinus', 'Latinus', 'Lavinium', 41.663, 12.479],
+      ['Latinus', 'Latinus', 'Laurentum', 41.711, 12.347],
     ]],
     ['Alba Longa', 'Sons of Aeneas', [-1151, -753, 'Roman tradition'], 'Alba Longa', [
       ['Ascanius', 'Ascanius', [-1176, -1138, 'Traditional reign'], 'Alba Longa', 41.747, 12.65],
@@ -193,7 +194,7 @@ const LIST = [
     ]],
     ['Before the flood', 'Kings of vast age', [-244100, -2900, '~The Sumerian King List counts 241,200 years up to the flood, which is placed at about 2900 BC here'], 'Sumerian King List', [
       ['Adapa', 'Adapa', 'Eridu', 30.816, 45.996],
-      ['Dumuzid', 'Dumuzid', 'Bad-tibira', 31.383, 45.999],
+      ['Dumuzid', 'Dumuzid', [-107300, -71300, '~The Sumerian King List makes him the last king of Bad-tibira, for 36,000 years'], 'Bad-tibira', 31.383, 45.999],
       ['The seven sages', 'Apkallu', 'Eridu', 30.816, 45.996],
     ]],
     ['The great flood', 'The gods regret', [-2900, -2850, '~Placed at a real flood in Shuruppak, about 2900 BC'], 'Gilgamesh flood myth', [
@@ -206,7 +207,7 @@ const LIST = [
       ['Humbaba', 'Humbaba', 'Mount Lebanon', 34.3, 36.117],
       ['Etana', 'Etana', 'Kish (Sumer)', 32.54, 44.605],
       ['Descent of Inanna', 'Descent of Inanna into the Underworld', 'Kutha', 32.76, 44.613],
-      ['Enmerkar', 'Enmerkar', [-2850, -2750, '~Placed before Gilgamesh, as in the Sumerian King List'], 'Uruk', 31.324, 45.637],
+      ['Enmerkar', 'Enmerkar', [-2825, -2800, '~Placed between Etana and Gilgamesh, as in the Sumerian King List'], 'Uruk', 31.324, 45.637],
     ]],
   ]],
   ['chinese', 'Chinese', 'Old texts give several orders. This is a common one.', [34.5, 112, 4], [
@@ -302,7 +303,7 @@ const LIST = [
       ['Huitzilopochtli', 'Huītzilōpōchtli', [1325, 1521, '~Placed in the time of the Aztec capital'], 'Templo Mayor', 19.435, -99.131],
       ['The lost homeland', 'Aztlán', [1064, 1065, 'Aztec tradition, matched to our calendar']],
       ['The two volcanoes', 'Popocatépetl and Iztaccíhuatl', 'Iztaccihuatl', 19.179, -98.642],
-      ['Topiltzin', 'Topiltzin Quetzalcoatl', [895, 947, 'Traditional dates'], 'Tula (Mesoamerican site)', 20.064, -99.341],
+      ['Topiltzin', 'Topiltzin Quetzalcoatl', [843, 895, 'Annals of Cuauhtitlan. Other counts give 895 to 947'], 'Tula (Mesoamerican site)', 20.064, -99.341],
     ]],
   ]],
 ];
@@ -310,9 +311,10 @@ const LIST = [
 export const COLOURS = {
   greek: '#57b8ff', roman: '#c58bff', norse: '#eef4ff', indian: '#ff9d3c', egyptian: '#ffe04a',
   mesopotamian: '#d3b48c', chinese: '#ff5f6e', japanese: '#ff9ecb', celtic: '#5fe37d', aztec: '#2fe0c8',
+  vinland: '#8f9dff', kingdom: '#c6ea3a', samurai: '#4f7dff', versailles: '#ff5fd2', kamuy: '#c98a4b',
 };
 
-export const slugOf = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('þ', 'th').replaceAll('ð', 'd').replaceAll("'", '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const slugOf = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('þ', 'th').replaceAll('ð', 'd').replaceAll('œ', 'oe').replaceAll("'", '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 let serial = 0; // the map wants numbers as ids
 const dated = ([from, to, source]) => ({ from, to, estimated: source.startsWith('~'), source: source.replace(/^~/, '') });
@@ -329,20 +331,28 @@ function land({ shape, edges, kind = 'Kingdom' } = {}) {
   return { kind, edges, shape: geometry, middle: SHAPES[[shape].flat()[0]].middle, area: area(geometry) };
 }
 
-export const TRADITIONS = LIST.map(([id, name, order, [lat, lng, zoom], ages]) => {
-  const t = { id, name, order, colour: COLOURS[id], home: { lat, lng, zoom } };
+// Anime set in real history comes last. It is ticked like a tradition, but it is never called a myth.
+export const TRADITIONS = [...LIST, ...ANIME].map(([id, name, order, [lat, lng, zoom], ages]) => {
+  const t = { id, name, order, anime: id in ANIME_SAGAS, colour: COLOURS[id], home: { lat, lng, zoom } };
   t.ages = ages.map(([title, note, when, wiki, stories]) => {
     const age = { title, note, wiki, when, ...dated(when) };
     age.stories = stories.map((s) => entry(t, age, s));
     return age;
   });
-  t.realms = REALMS[id].map((r) => entry(t, null, r));
+  t.realms = (REALMS[id] ?? []).map((r) => entry(t, null, r));
   // Where one kingdom ends as another begins, the year belongs to the new one, so the map never shows both.
-  for (const s of t.realms) s.until = s.from < s.to && t.realms.some((o) => o.from === s.to) ? addYears(s.to, -1) : s.to;
-  t.sagas = (SAGAS[id] ?? []).map((s) => ({ ...s, t, steps: s.steps.map(([year, text, ...rest]) => (year ? { year, text, estimated: rest[0] === 'guess' } : { text, lat: rest[0], lng: rest[1] })) }));
+  // Not addYears, which stops where recorded history does. There is no year 0.
+  for (const s of t.realms) s.until = s.from < s.to && t.realms.some((o) => o.from === s.to) ? s.to - 1 || -1 : s.to;
+  t.sagas = (SAGAS[id] ?? ANIME_SAGAS[id] ?? []).map((s) => ({ ...s, t, steps: s.steps.map(([year, text, ...rest]) => (year ? { year, text, estimated: rest[0] === 'guess' } : { text, lat: rest[0], lng: rest[1] })) }));
   t.all = [...t.realms, ...t.ages.flatMap((a) => a.stories)];
   return t;
 });
+
+export const MYTHS = TRADITIONS.filter((t) => !t.anime);
+// What to call one story and many: "Norse myth", "Vinland Saga anime".
+export const oneOf = (t) => `${t.name} ${t.anime ? 'anime' : 'myth'}`;
+export const manyOf = (t) => `${t.name} ${t.anime ? 'stories' : 'myths'}`;
+export const kindsIn = (list) => [list.some((s) => !s.t.anime) && 'myths', list.some((s) => s.t.anime) && 'anime'].filter(Boolean).join(' and ');
 
 export const traditionOf = (id) => TRADITIONS.find((t) => t.id === id) ?? null;
 export const mythOf = (tradition, id) => traditionOf(tradition)?.all.find((s) => s.id === id) ?? null;
