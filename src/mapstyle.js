@@ -25,13 +25,14 @@ export const PALETTE = [
   '#92b277', // sage
   '#b899cb', // mauve
   '#7479c4', // indigo
+  '#d9d2c3', // chalk, kept for disputed land
 ];
 const LAMP = '#f2ece0';
 const INK = '#08080a';
 export const LOCKED = '#ff2436'; // two traditions claim this place, and nobody has settled it
 
 export const EMPTY = { type: 'FeatureCollection', features: [] };
-export const STATE_LAYERS = ['states', 'states-wash', 'states-band', 'states-casing', 'states-line', 'groups-line', 'names'];
+export const STATE_LAYERS = ['states', 'states-wash', 'states-band', 'states-casing', 'states-line', 'disputed-line', 'groups-line', 'names'];
 
 const pigment = ['match', ['get', 'colour'], ...PALETTE.flatMap((c, i) => [i, c]), '#cccccc'];
 const shown = ['coalesce', ['feature-state', 'o'], 0];
@@ -39,6 +40,7 @@ const hovered = ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0];
 const picked = ['case', ['boolean', ['feature-state', 'picked'], false], 1, 0];
 const isState = ['==', ['get', 'group'], 0];
 const isGroup = ['==', ['get', 'group'], 1];
+const isDisputed = ['==', ['get', 'disputed'], 1];
 // The name of a myth, with a small second line when its year is a guess.
 const mythName = ['format', ['get', 'name'], {}, ['case', ['get', 'guess'], '\nestimated', ''], { 'font-scale': 0.88 }];
 // Leaving names are placed last, so they never keep a new one off the map.
@@ -141,6 +143,8 @@ export const STYLE = {
     },
     { id: 'states-casing', type: 'line', source: 'states', filter: isState, layout: { 'line-join': 'round' }, paint: { 'line-color': INK, 'line-opacity': ['*', 0.45, shown], 'line-width': byZoom(1, 2.2, 8, 4), 'line-blur': 1 } },
     { id: 'states-line', type: 'line', source: 'states', filter: isState, layout: { 'line-join': 'round' }, paint: { 'line-color': LAMP, 'line-opacity': ['*', shown, ['+', 0.82, ['*', -0.3, vague], ['*', 0.3, picked]]], 'line-width': byZoom(1, lineWidth(0.6), 8, lineWidth(1.3)), 'line-blur': ['*', 2.2, vague] } },
+    // Disputed land: gaps cut into the line around it, so its border never looks settled.
+    { id: 'disputed-line', type: 'line', source: 'states', filter: isDisputed, paint: { 'line-color': INK, 'line-width': byZoom(1, 2, 8, 3.4), 'line-dasharray': [1.6, 1.8], 'line-opacity': shown } },
     // Empires and alliances: a string of dots around their members.
     { id: 'groups-line', type: 'line', source: 'states', filter: isGroup, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': LAMP, 'line-width': byZoom(1, 1.8, 8, 3.2), 'line-dasharray': [0, 2.6], 'line-opacity': ['*', 0.9, shown] } },
     { id: 'modern', type: 'line', source: 'modern', layout: { visibility: 'none' }, paint: { 'line-color': '#9fd4e0', 'line-width': 0.9, 'line-opacity': 0.75, 'line-dasharray': [4, 3] } },
@@ -207,7 +211,7 @@ export const STYLE = {
     {
       id: 'names', type: 'symbol', source: 'names',
       layout: {
-        'text-field': ['upcase', ['get', 'name']], 'text-font': ['case', isGroup, ['literal', ITALIC], ['literal', CAPS]],
+        'text-field': ['format', ['case', isDisputed, ['get', 'label'], ['upcase', ['get', 'name']]], {}, ['case', isDisputed, '\ndisputed', ''], { 'font-scale': 0.88 }], 'text-font': ['case', isGroup, ['literal', ITALIC], ['literal', CAPS]],
         'symbol-sort-key': inOrder(['-', ['*', ['get', 'group'], 1e9], ['get', 'area']]),
         'text-size': byZoom(1, ['case', isGroup, 8.5, byArea(0, 8.5, 1e6, 9, 1e7, 11.5)], 6, ['case', isGroup, 10.5, byArea(0, 10, 1e6, 12, 1e7, 16)]),
         'text-letter-spacing': ['case', isGroup, 0.18, byArea(0, 0.05, 1e6, 0.14, 1e7, 0.34)],

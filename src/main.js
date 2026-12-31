@@ -6,9 +6,10 @@ import { createGlobe } from './globe.js';
 import { STATE_LAYERS, iconSvg, starOf } from './mapstyle.js';
 import { createTimeline } from './timeline.js';
 import { createPanel, plain } from './panel.js';
-import { KINDS, autoWindow, bordersAt, events as eventsJob, isActive, peoplesAt, states as statesJob } from './data.js';
+import { KINDS, autoWindow, bordersAt, disputedAt, events as eventsJob, isActive, peoplesAt, states as statesJob } from './data.js';
 import { chapterOf, clampYear, formatSpan, formatYear, parseYear, range, recorded } from './time.js';
 import { contains } from './geo.js';
+import { TURNS } from './disputed.js';
 import { modernCountries } from './places.js';
 import { findPlace } from './wiki.js';
 import { createFix } from './fix.js';
@@ -209,8 +210,20 @@ function closePanel() {
   globe.setPicked(null);
   globe.setSpot();
   panel.close();
+  markDispute();
   pad();
   writeUrl();
+}
+
+// While a spot in land that is disputed today is picked, the timeline marks the years that changed it.
+let disputeSpot = '';
+async function markDispute() {
+  const p = state.picked;
+  const spot = p?.type === 'spot' ? `${p.lng},${p.lat}` : '';
+  if (spot === disputeSpot) return;
+  disputeSpot = spot;
+  const found = spot && (await disputedAt(p.lng, p.lat).catch(() => null));
+  if (spot === disputeSpot && !state.saga) timeline.setTurns(found ? { colour: '#d9d2c3', years: TURNS.map((t) => t.year) } : null);
 }
 
 // A picked spot stays picked while time moves, so the panel tells the story of one place.
@@ -219,6 +232,7 @@ function refreshPanel() {
   const p = state.picked;
   if (!p) return;
   pad();
+  markDispute();
   // The borders still belong to another year. update() comes back here once the right ones are in.
   const fixed = ['event', 'myth', 'tradition', 'conflict', 'saga'].includes(p.type); // these cards do not change with the year
   if (!fixed && state.bordersYear !== state.year) return;
@@ -235,7 +249,7 @@ function refreshPanel() {
     const feature = (p.name && state.borders.find((b) => b.properties.name === p.name && contains(b.geometry, p.lng, p.lat))) || stateAt(p.lng, p.lat);
     globe.setSpot(p.lng, p.lat);
     globe.setPicked(feature?.id, feature?.properties.name);
-    if (feature) panel.showState(feature.properties, state.year, activeEvents(), feature.geometry, p, activeMyths());
+    if (feature) panel.showState(feature.properties, state.year, activeEvents(), feature.geometry, p, activeMyths(), state.borders.reduce((sum, b) => sum + (b.properties.disputed ? b.properties.area : 0), 0));
     else panel.showSpot(p, state.year, cultureAt(p.lng, p.lat));
   } else if (p.type === 'event') {
     const e = eventById.get(p.id);
@@ -308,6 +322,8 @@ function useSaga() {
   const saga = state.saga;
   globe.setRoute(saga?.route ? saga : null);
   timeline.setTurns(saga && !saga.route ? { colour: saga.t.colour, years: saga.steps.map((s) => s.year) } : null);
+  disputeSpot = ''; // the marks above took the place of any others
+  if (!saga) markDispute();
   $('saga').hidden = !saga;
   $('months').hidden = Boolean(saga);
   if (saga) $('saga').style.setProperty('--myth', saga.t.colour);

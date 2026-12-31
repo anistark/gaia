@@ -2,10 +2,11 @@ import { el, link } from './dom.js';
 import { getArticle, lifeSections, mainSections, passagesAbout, wikiUrl } from './wiki.js';
 import { formatYear, formatSpan } from './time.js';
 import { formatDate } from './timeline.js';
-import { KINDS, rulersOf } from './data.js';
+import { KINDS, disputedAt, rulersOf } from './data.js';
 import { iconSvg, PALETTE, starOf } from './mapstyle.js';
 import { kindsIn, lineOf, manyOf, mythWhen, oneOf } from './myths.js';
 import { conflictTitle, isMine, reviewOf } from './conflicts.js';
+import { TURNS, disputeOf, turnAt } from './disputed.js';
 import { contains, distance } from './geo.js';
 import { regionOf, REGIONS, countryAt, periodArticle } from './places.js';
 
@@ -117,6 +118,16 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
     return el('section', {}, holder);
   };
 
+  // How the disputed parts of Kashmir changed. A press on a year goes there.
+  const turns = (year, spot, disputedArea) => {
+    const now = turnAt(year);
+    return el('section', {}, el('h3', {}, 'How it changed'),
+      el('ol', { class: 'ladder steps' }, TURNS.map((t, i) => el('li', { class: i === now ? 'now' : '' },
+        el('button', { type: 'button', class: 'row', 'aria-current': i === now ? 'step' : undefined, onclick: () => onYear(t.year, spot.lng, spot.lat) },
+          el('span', { class: 'row-when' }, formatYear(t.year)), el('span', { class: 'row-name' }, t.text))))),
+      el('p', { class: 'quiet' }, `In ${formatYear(year)} all land marked as disputed here comes to about ${(Math.round(disputedArea / 1000) * 1000).toLocaleString('en')} km² on this map.`));
+  };
+
   const elsewhere = (name, wiki, subject = 'history') => el('section', {}, el('h3', {}, 'Learn more'), el('div', { class: 'links' },
     link('Wikipedia', wikiUrl(wiki)),
     link('Britannica', `https://www.britannica.com/search?query=${encodeURIComponent(name)}`),
@@ -195,13 +206,15 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
       panel.inert = true;
     },
 
-    showState(p, year, active, geometry, spot, myths) {
+    showState(p, year, active, geometry, spot, myths, disputedArea) {
       const inside = active.filter((e) => contains(geometry, e.x, e.l));
       const article = el('div', {});
       open(
-        el('p', { class: 'kicker' }, p.group ? 'Empire or alliance' : 'State', p.partOf && el('span', {}, `, part of ${p.partOf}`)),
+        el('p', { class: 'kicker' }, p.disputed ? 'Disputed area' : p.group ? 'Empire or alliance' : 'State', p.partOf && el('span', {}, `, part of ${p.partOf}`)),
         el('h2', {}, p.name),
+        p.disputed && el('p', {}, disputeOf(p.name).note),
         el('p', { class: 'quiet' }, `These borders: ${formatSpan(p.from, p.to)}. About ${Math.round(p.area).toLocaleString('en')} km².`),
+        p.disputed && turns(year, spot, disputedArea),
         article,
         listOf('Events here', inside.filter((e) => !['person', 'monument', 'learning'].includes(e.k)).sort((a, b) => Math.abs(a.y - year) - Math.abs(b.y - year))),
         mythsNow(myths.filter((s) => s.place && contains(geometry, s.lng, s.lat)), 'set here at this time'),
@@ -216,11 +229,13 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
     // `culture` resolves to the people mapped at this spot, if any.
     async showSpot({ lng, lat }, year, culture) {
       const mine = open(el('p', { class: 'kicker' }, 'No recorded state'), el('h2', {}, formatYear(year)), el('p', { class: 'quiet loading' }, 'Looking around this spot'));
-      const [people, country] = await Promise.all([
+      const [people, today, disputed] = await Promise.all([
         Promise.race([culture, new Promise((r) => setTimeout(r, 4000))]).catch(() => null),
         countryAt(lng, lat).catch(() => null),
+        disputedAt(lng, lat).catch(() => null),
       ]);
       if (mine !== turn) return;
+      const country = disputed ? 'Kashmir' : today;
       const period = periodArticle(lng, lat, year);
       const article = el('div', {});
       const wider = el('div', {});
@@ -230,7 +245,7 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
         el('p', { class: 'kicker' }, people ? 'People or culture' : 'No recorded state'),
         el('h2', {}, people?.name ?? (country ? `The land that is now ${where}` : 'Open water or unmapped land')),
         el('p', { class: 'quiet' }, people ? `From a general map of ${formatYear(people.year)}. The outline is a rough guess.` : 'The border data only covers known states, so this does not mean the land was empty.'),
-        people && country && el('p', { class: 'today' }, 'Today this is part of ', el('strong', {}, where), '.'),
+        people && country && el('p', { class: 'today' }, 'Today this is part of ', el('strong', {}, where), disputed ? ', in an area that is disputed.' : '.'),
         article,
         period && el('section', {}, el('h3', {}, 'The wider picture'), wider),
         local,

@@ -35,7 +35,7 @@ function loadFile(id) {
         const p = f.properties;
         return {
           type: 'Feature', id: hash([p.n, p.f, p.t, p.x, p.y].join('|')), geometry: f.geometry,
-          properties: { name: p.n, from: p.f, to: p.t, area: p.a, wiki: p.w ?? p.n, group: p.g ? 1 : 0, partOf: p.p ?? '', colour: p.c, x: p.x, y: p.y },
+          properties: { name: p.n, from: p.f, to: p.t, area: p.a, wiki: p.w ?? p.n, group: p.g ? 1 : 0, partOf: p.p ?? '', disputed: p.d ? 1 : 0, label: p.l ?? p.n, colour: p.c, x: p.x, y: p.y },
         };
       }),
     );
@@ -58,6 +58,9 @@ export async function bordersAt(year) {
   for (const n of [list[i - 1], list[i + 1]]) if (n) loadFile(n.id).catch(() => {});
   return all.filter((f) => f.properties.from <= y && f.properties.to >= y);
 }
+
+// Land that two countries claim today, if this spot lies in it.
+export const disputedAt = async (lng, lat) => (await bordersAt(LAST)).find((b) => b.properties.disputed && contains(b.geometry, lng, lat))?.properties ?? null;
 
 // Everyone who held one spot, through all recorded time.
 export async function rulersOf(lng, lat) {

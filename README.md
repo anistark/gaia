@@ -39,6 +39,7 @@ Then open the address it prints.
 ## Good to know
 
 - Old borders are estimates, and they get rougher the further back you go.
+- The parts of Kashmir that Pakistan and China hold are shown as disputed: PoK from 1947, Aksai Chin from 1962 and the Shaksgam valley from 1963. Click one to see how it changed. The shapes are cut out of the same border data, so they are rough.
 - An empty area means no state is on record there. It does not mean nobody lived there.
 - Many myths have a date in their own tradition, and the card names the source. Where nobody recorded one, the year is a guess and is marked "estimated".
 - The timeline always ends in the present year. The small rings next to +100 take you there. A myth that is still to come, such as Kalki, has a card but no place on the line.

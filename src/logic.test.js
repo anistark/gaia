@@ -8,6 +8,9 @@ import { MYTHS, TRADITIONS, kindsIn, lineOf, mythActive, mythOf, mythRange, myth
 import { area, contains } from './geo.js';
 import { CONFLICTS, conflictActive, findConflicts, lockedConflicts, outvoted, saveReview, validReview } from './conflicts.js';
 import { REVIEWS } from './reviews.js';
+import { DISPUTED, turnAt } from './disputed.js';
+import { readFileSync } from 'node:fs';
+import { feature } from 'topojson-client';
 import { parseDate } from '../scripts/build-events.mjs';
 
 test('there is no year 0', () => {
@@ -242,4 +245,25 @@ test('every review in the project belongs to a real conflict and gives a reason'
     assert.ok(c, `${id} is no longer a conflict`);
     assert.ok(validReview(c, review), id);
   }
+});
+
+test('the disputed parts of Kashmir appear and change in the right years', () => {
+  const read = (file) => JSON.parse(readFileSync(new URL(`../public/data/borders/${file}.json`, import.meta.url)));
+  const all = read('manifest').filter((m) => m.to >= 1947).flatMap(({ id }) => {
+    const topo = read(id);
+    return feature(topo, Object.values(topo.objects)[0]).features;
+  });
+  const holder = (year, [lng, lat]) => [...new Set(all.filter((f) => !f.properties.g && f.properties.f <= year && f.properties.t >= year && contains(f.geometry, lng, lat)).map((f) => f.properties.l ?? f.properties.n))].join();
+  for (const year of [1947, 1948, 1965, 1983, 1984, 2024]) {
+    for (const place of [[74.3, 35.92], [75.6, 35.3], [73.47, 34.36], [73.75, 33.15]]) assert.equal(holder(year, place), 'PoK');
+    for (const place of [[73.05, 33.7], [74.34, 31.55], [71.8, 35.85], [67, 24.9]]) assert.equal(holder(year, place), 'Islamic Republic of Pakistan');
+  }
+  const [aksai, shaksgam, siachen, srinagar] = [[79.6, 35.2], [76.6, 36.1], [77.1, 35.45], [74.8, 34.08]];
+  assert.deepEqual([1961, 1962, 2024].map((y) => holder(y, aksai)), ['', 'Aksai Chin', 'Aksai Chin']);
+  assert.deepEqual([1962, 1963, 2024].map((y) => holder(y, shaksgam)), ['', 'Shaksgam', 'Shaksgam']);
+  assert.deepEqual([1983, 1984, 1986, 2024].map((y) => holder(y, siachen)), ['', 'Republic of India', 'Republic of India', 'Republic of India']);
+  assert.deepEqual([1947, 1948, 2024].map((y) => holder(y, srinagar)), ['Kashmir and Jammu', 'Republic of India', 'Republic of India']);
+  // Every part has its text, and starts in the year the text gives.
+  for (const d of DISPUTED) assert.equal(Math.min(...all.filter((f) => f.properties.n === d.n).map((f) => f.properties.f)), d.since);
+  assert.deepEqual([1946, 1947, 1948, 1963, 2024].map(turnAt), [-1, 0, 0, 3, 5]);
 });

@@ -86,6 +86,10 @@ Events come straight from Wikidata:
 just events
 ```
 
+## Disputed land
+
+`src/disputed.js` holds the text and the years for the disputed parts of Kashmir. `scripts/disputed.mjs` cuts their shapes out of the border data, and `just borders` runs it at the end. Name a source for every date, and keep the wording neutral about who is right.
+
 ## Deploy
 
 `.github/workflows/deploy.yml` tests, builds and publishes the site to GitHub Pages. It runs on every push to `main`, so anything merged there goes live once the tests and the build pass. Maintainers can also start it by hand from the Actions tab. In a fork, turn on Pages first (Settings, Pages, Source: GitHub Actions).

@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { carveDisputed } from './disputed.mjs';
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public/data/borders');
 const MAX_POINTS = 260_000; // before simplification, per file
@@ -94,6 +95,7 @@ async function main() {
   const states = summarise(rows);
   await fs.writeFile(path.join(OUT, 'states.json'), JSON.stringify(states));
   console.log(`${spans.length} files, ${(total / 1e6).toFixed(1)} MB, ${states.length} states`);
+  await carveDisputed();
 }
 
 function countPoints(c) {
