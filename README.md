@@ -6,6 +6,8 @@ A globe you can move through time. Pick any year from 10,000 BC to today, click 
 
 **[Open Gaia](https://anistark.github.io/gaia/)**
 
+[![India from 330 BC to 2026: empires and kingdoms appear, grow, shrink and disappear as the years pass](assets/gaia-india.gif)](https://anistark.github.io/gaia/)
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 26 or newer, [pnpm](https://pnpm.io/installation), [just](https://just.systems), and an internet connection while the app runs.
