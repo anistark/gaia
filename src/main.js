@@ -3,35 +3,46 @@ import '@fontsource-variable/jetbrains-mono/wght-italic.css';
 import './style.css';
 import { el } from './dom.js';
 import { createGlobe } from './globe.js';
-import { STATE_LAYERS, iconSvg } from './mapstyle.js';
+import { STATE_LAYERS, iconSvg, starOf } from './mapstyle.js';
 import { createTimeline } from './timeline.js';
 import { createPanel, plain } from './panel.js';
 import { KINDS, autoWindow, bordersAt, events as eventsJob, isActive, peoplesAt, states as statesJob } from './data.js';
-import { centuryOf, clampYear, eraOf, formatSpan, formatYear, parseYear } from './time.js';
-import { contains, modernCountries } from './places.js';
+import { chapterOf, clampYear, formatSpan, formatYear, parseYear, range, recorded } from './time.js';
+import { contains } from './geo.js';
+import { modernCountries } from './places.js';
 import { findPlace } from './wiki.js';
 import { createFix } from './fix.js';
 import { download, slug, takePicture } from './picture.js';
 import { liquidGlass } from './glass.js';
 import { addBrand } from './brand.js';
 import { formatRoute, parseRoute } from './route.js';
+import { TRADITIONS, mythActive, mythOf, mythRange, mythWhen, sagaOf, stepAt, traditionOf } from './myths.js';
+import { createMythLayer } from './mythlayer.js';
+import { conflictActive, conflictOf, conflictsWith, lockedConflicts, outvoted, reviewOf, saveReview } from './conflicts.js';
 
 const $ = (id) => document.getElementById(id);
 addBrand();
 const saved = parseRoute(location.hash);
+const opened = sagaOf(saved.saga);
+const ticked = new Set([...(saved.myths ?? []), ...mythsOf(saved.picked), opened?.t.id].filter(traditionOf));
+Object.assign(range, scaleFor(ticked, opened)); // before anything asks for a year
 const state = {
-  year: saved.year ?? -100,
+  year: clampYear(saved.year ?? -100),
   month: 0,
   view: saved.view ?? { lng: 79, lat: 22, zoom: innerWidth < 700 ? 1.1 : 2.2 },
   borders: [],
   bordersYear: null, // the year those borders belong to
-  picked: null, // { type: 'state' | 'event' | 'spot' | 'world', ... }
+  picked: null, // { type: 'state' | 'event' | 'spot' | 'world' | 'myth' | 'tradition' | 'conflict' | 'saga', ... }
+  myths: ticked, // the ticked traditions
+  saga: opened, // the story the timeline is zoomed in on
+  stop: 0, // where a story told by place has got to
   kinds: new Set(Object.keys(KINDS).filter((k) => k !== 'person')),
   peoples: true,
   span: 'auto',
 };
 
 const say = (text) => {
+  if (!text) return;
   const n = $('notice');
   n.textContent = text;
   n.hidden = false;
@@ -69,6 +80,15 @@ const panel = createPanel({
     timeline.go(year);
     if (year === state.year) refreshPanel();
   },
+  onMyth: openMyth,
+  onTradition: openTradition,
+  onSaga: openSaga,
+  onStep: goStep,
+  onConflict: openConflict,
+  onReview(c, review) {
+    if (!saveReview(c, review)) say('This browser does not keep data, so your decision lasts until the page closes.');
+    mythsChanged();
+  },
 });
 
 const [events, allStates] = await Promise.all([eventsJob, statesJob]).catch(() => {
@@ -77,6 +97,7 @@ const [events, allStates] = await Promise.all([eventsJob, statesJob]).catch(() =
 });
 const eventById = new Map(events.map((e) => [e.i, e]));
 
+let mythLayer = null; // needs the timeline's scale, so it comes right after it
 const timeline = createTimeline({
   year: state.year,
   month: 0,
@@ -90,18 +111,34 @@ const timeline = createTimeline({
     state.month = month;
     drawEvents();
   },
+  onScale: () => mythLayer?.paint(),
+  onLeave: leaveSaga,
 });
+mythLayer = createMythLayer({ ticked: state.myths, timeline, onTick: tickMyths, onTickAll: tickAll, onStories: openTradition, onMyth: openMyth, onConflict: openConflict, onSaga: openSaga, onYear: (y) => timeline.go(y) });
 timeline.setMarks(events.filter((e) => e.k !== 'person'));
 
-const span = () => (state.span === 'auto' ? autoWindow(state.year) : Number(state.span));
+// Inside a story a year counts for more, so less around it is shown.
+const span = () => (state.span !== 'auto' ? Number(state.span) : range.view ? 5 : autoWindow(state.year));
 const activeEvents = () => events.filter((e) => isActive(e, state.year, span()));
 const drawEvents = () => globe.setEvents(activeEvents().filter((e) => state.kinds.has(e.k)), state.month, state.year, span());
+
+const activeMyths = () => mythLayer.active(state.year, span());
+function drawMyths() {
+  const list = activeMyths();
+  const lost = outvoted(state.myths);
+  globe.setMyths(list.filter((s) => !lost.has(s)));
+  globe.setConflicts(lockedConflicts(state.myths).filter((c) => conflictActive(c, state.year, span())));
+  mythLayer.count(state.year, list);
+}
 
 let wanted = 0;
 let settle;
 async function update() {
   const mine = ++wanted;
+  if (state.saga?.route && (state.year < state.saga.from || state.year > state.saga.to)) leaveSaga();
   drawEvents();
+  drawMyths();
+  drawStep();
   clearTimeout(settle);
   try {
     const list = await bordersAt(state.year);
@@ -138,6 +175,8 @@ const stateAt = (lng, lat) => state.borders.filter((b) => !b.properties.group &&
 
 function pick(hit) {
   timeline.stop();
+  if (hit.conflict) return openConflict(conflictOf(hit.conflict), false);
+  if (hit.myth) return openMyth(mythOf(hit.myth.t, hit.myth.id), false);
   if (hit.event) return openEvent(eventById.get(hit.event), false);
   const feature = hit.id && hit.source === 'states' ? state.borders.find((b) => b.id === hit.id) : null;
   if (feature) return openState(feature, hit);
@@ -180,23 +219,184 @@ function refreshPanel() {
   if (!p) return;
   pad();
   // The borders still belong to another year. update() comes back here once the right ones are in.
-  if (p.type !== 'event' && state.bordersYear !== state.year) return;
-  const key = JSON.stringify([p, p.type === 'event' ? 0 : state.year]);
+  const fixed = ['event', 'myth', 'tradition', 'conflict', 'saga'].includes(p.type); // these cards do not change with the year
+  if (!fixed && state.bordersYear !== state.year) return;
+  const clashes = p.type === 'myth' ? conflictsWith(mythOf(p.t, p.id), state.myths) : p.type === 'conflict' ? [conflictOf(p.id)] : [];
+  const key = JSON.stringify([p, p.type === 'saga' && state.saga.id, fixed ? 0 : state.year, p.type === 'spot' || p.type === 'world' ? [...state.myths] : clashes.map((c) => [c.id, reviewOf(c)])]);
   if (key === shownKey) return;
   shownKey = key;
-  if (p.type === 'spot') {
+  if (!fixed && !recorded(state.year)) {
+    globe.setPicked(null);
+    if (p.type === 'spot') globe.setSpot(p.lng, p.lat);
+    else globe.setSpot();
+    panel.showBeyond(state.year, activeMyths());
+  } else if (p.type === 'spot') {
     const feature = (p.name && state.borders.find((b) => b.properties.name === p.name && contains(b.geometry, p.lng, p.lat))) || stateAt(p.lng, p.lat);
     globe.setSpot(p.lng, p.lat);
     globe.setPicked(feature?.id, feature?.properties.name);
-    if (feature) panel.showState(feature.properties, state.year, activeEvents(), feature.geometry, p);
+    if (feature) panel.showState(feature.properties, state.year, activeEvents(), feature.geometry, p, activeMyths());
     else panel.showSpot(p, state.year, cultureAt(p.lng, p.lat));
   } else if (p.type === 'event') {
     const e = eventById.get(p.id);
     globe.setPicked(null);
     globe.setSpot(e.x, e.l);
     panel.showEvent(e, e.k === 'monument' ? null : events.filter((o) => o.i !== e.i && !['person', 'monument', 'learning'].includes(o.k) && Math.abs(o.y - e.y) <= autoWindow(e.y)).sort((a, b) => b.s - a.s).slice(0, 6));
-  } else panel.showWorld(state.year, state.borders, activeEvents());
+  } else if (p.type === 'myth') {
+    const s = mythOf(p.t, p.id);
+    globe.setPicked(null);
+    if (s.place) globe.setSpot(s.lng, s.lat);
+    else globe.setSpot();
+    const same = TRADITIONS.filter((t) => t === s.t || state.myths.has(t.id)).flatMap((t) => t.all).filter((o) => o !== s && mythActive(o, s.from, 25));
+    panel.showMyth(s, [...same.filter((o) => o.t === s.t), ...same.filter((o) => o.t !== s.t)].slice(0, 14), () => {
+      state.picked = { type: 'spot', lng: s.lng, lat: s.lat };
+      refreshPanel();
+    }, clashes);
+  } else if (p.type === 'conflict') {
+    globe.setPicked(null);
+    globe.setSpot();
+    panel.showConflict(conflictOf(p.id));
+  } else if (p.type === 'saga') {
+    globe.setPicked(null);
+    globe.setSpot();
+    panel.showSaga(state.saga);
+    drawStep();
+  } else if (p.type === 'tradition') {
+    globe.setPicked(null);
+    globe.setSpot();
+    panel.showTradition(traditionOf(p.t));
+  } else panel.showWorld(state.year, state.borders, activeEvents(), activeMyths());
   writeUrl();
+}
+
+// ---- Myths ----
+function mythsChanged() {
+  const stretched = timeline.stretch(scaleFor(state.myths, state.saga));
+  mythLayer.sync();
+  drawMyths();
+  pad();
+  refreshPanel();
+  writeUrl();
+  return stretched;
+}
+function tickMyths(t, on) {
+  if (!on && state.saga?.t === t) leaveSaga();
+  if (!on && (state.picked?.t === t.id || conflictOf(state.picked?.id)?.sides.some((s) => s.t === t))) closePanel();
+  const stretched = mythsChanged();
+  say([on && stretched && reach(),
+    on && !t.all.some((s) => mythActive(s, state.year, span())) && `No ${t.name} myth falls in this year. Use Earlier myth and Later myth to find them.`].filter(Boolean).join(' '));
+}
+
+function tickAll(on) {
+  if (!on && state.saga) leaveSaga();
+  if (!on && ['myth', 'tradition', 'conflict'].includes(state.picked?.type)) closePanel();
+  if (mythsChanged() && on) say(reach());
+}
+function reach() {
+  const { first, last } = mythRange(state.myths);
+  return `The timeline now runs from ${formatYear(first)} to ${formatYear(last)}.`;
+}
+
+// ---- Stories to slide through ----
+function scaleFor(ids, saga) {
+  return { ...mythRange(ids), view: saga && !saga.route ? { from: saga.from, to: saga.to } : null };
+}
+const stepNow = () => (state.saga.route ? state.stop : stepAt(state.saga, state.year));
+
+// Everything on the page that follows the open story.
+function useSaga() {
+  const saga = state.saga;
+  globe.setRoute(saga?.route ? saga : null);
+  timeline.setTurns(saga && !saga.route ? { colour: saga.t.colour, years: saga.steps.map((s) => s.year) } : null);
+  $('saga').hidden = !saga;
+  $('months').hidden = Boolean(saga);
+  if (saga) $('saga').style.setProperty('--myth', saga.t.colour);
+  drawStep();
+}
+
+function openSaga(saga) {
+  const outside = state.year < saga.from || state.year > saga.to;
+  Object.assign(state, { saga, stop: 0, picked: { type: 'saga' } });
+  state.myths.add(saga.t.id);
+  useSaga();
+  mythsChanged();
+  if (outside) timeline.go(saga.year ?? saga.steps[0].year);
+  const [lat, lng, zoom] = saga.home;
+  globe.flyTo(lng, lat, innerWidth < 700 ? zoom - 1.2 : zoom);
+  if (innerWidth < 700) closeMenus();
+}
+
+function leaveSaga() {
+  if (!state.saga) return;
+  state.saga = null;
+  if (state.picked?.type === 'saga') closePanel();
+  useSaga();
+  timeline.stretch(scaleFor(state.myths, null));
+  writeUrl();
+}
+
+function goStep(i) {
+  const step = state.saga.steps[i];
+  if (!step) return;
+  timeline.stop();
+  if (step.year) return timeline.go(step.year);
+  state.stop = i;
+  globe.flyTo(step.lng, step.lat, Math.max(state.view.zoom, 5));
+  drawStep();
+}
+
+function drawStep() {
+  const { saga } = state;
+  if (!saga) return;
+  const i = stepNow();
+  const step = saga.steps[i];
+  $('saga-name').textContent = saga.name;
+  $('saga-step').textContent = !step ? `Before the first turning point, ${formatYear(saga.steps[0].year)}`
+    : step.year ? `${step.estimated ? 'About ' : ''}${formatYear(step.year)}: ${step.text}` : `Stop ${i + 1} of ${saga.steps.length}: ${step.text}`;
+  $('saga-back').disabled = i <= 0;
+  $('saga-next').disabled = i >= saga.steps.length - 1;
+  panel.markStep(i);
+}
+$('saga-back').addEventListener('click', () => goStep(stepNow() - 1));
+$('saga-next').addEventListener('click', () => goStep(stepNow() + 1));
+$('saga-leave').addEventListener('click', leaveSaga);
+$('saga-open').addEventListener('click', () => {
+  state.picked = { type: 'saga' };
+  refreshPanel();
+});
+
+function openConflict(c, move = true) {
+  state.picked = { type: 'conflict', id: c.id };
+  if (!c.sides.every((s) => state.myths.has(s.t.id))) {
+    c.sides.forEach((s) => state.myths.add(s.t.id));
+    mythsChanged();
+  }
+  if (!conflictActive(c, state.year, 0)) timeline.go(c.from);
+  if (move) globe.flyTo(c.lng, c.lat, Math.max(state.view.zoom, 5));
+  if (innerWidth < 700) closeMenus();
+  refreshPanel();
+}
+
+function openMyth(s, move = true) {
+  state.picked = { type: 'myth', t: s.t.id, id: s.id };
+  if (!state.myths.has(s.t.id)) {
+    state.myths.add(s.t.id);
+    mythsChanged();
+  }
+  if (!mythActive(s, state.year)) timeline.go(s.from);
+  if (move && s.place) globe.flyTo(s.lng, s.lat, Math.max(state.view.zoom, s.km ? 5 : 4.6));
+  if (innerWidth < 700) closeMenus();
+  refreshPanel();
+}
+
+function openTradition(t) {
+  state.picked = { type: 'tradition', t: t.id };
+  if (!state.myths.has(t.id)) {
+    state.myths.add(t.id);
+    mythsChanged();
+  }
+  globe.flyTo(t.home.lng, t.home.lat, t.home.zoom - 0.6);
+  if (innerWidth < 700) closeMenus();
+  refreshPanel();
 }
 
 // Keeps the globe centred in the space the panel leaves free.
@@ -204,7 +404,8 @@ let padded = '';
 function pad() {
   const open = Boolean(state.picked);
   const phone = innerWidth < 700;
-  const next = { top: phone ? 60 : 30, left: open && !phone ? 460 : 0, right: 0, bottom: phone ? (open ? innerHeight * 0.5 : 170) : 170 };
+  const bar = 170 + (parseInt(document.documentElement.style.getPropertyValue('--lanes'), 10) || 0);
+  const next = { top: phone ? 60 : 30, left: open && !phone ? 460 : 0, right: innerWidth >= 1000 && !$('myths-menu').hidden ? 420 : 0, bottom: phone && open ? innerHeight * 0.5 : bar };
   if (JSON.stringify(next) === padded) return;
   padded = JSON.stringify(next);
   globe.setPadding(next);
@@ -238,6 +439,14 @@ async function search(text) {
   for (const e of events) {
     const r = rank(e.n);
     if (r) list.push({ name: plain(e.n), note: e.k === 'person' ? `Born ${formatYear(e.y)}` : formatYear(e.y), icon: e.k, score: r + Math.min(0.9, e.s / 300), run: () => openEvent(e) });
+  }
+  for (const t of TRADITIONS) {
+    const r = rank(`${t.name} myths`);
+    if (r) list.push({ name: `${t.name} myths`, note: 'Tradition', icon: `star-${t.id}`, score: r + 0.7, run: () => openTradition(t) });
+    for (const s of t.all) {
+      const q = rank(s.name);
+      if (q) list.push({ name: s.name, note: `${t.name} myth, ${mythWhen(s)}`, icon: starOf(s), score: q + 0.55, run: () => openMyth(s) });
+    }
   }
   const { features } = await modernCountries();
   for (const f of features) {
@@ -321,7 +530,7 @@ function closeSearch() {
 $('search-open').addEventListener('pointerdown', (e) => e.preventDefault());
 $('search-open').addEventListener('click', () => (finder.classList.contains('open') ? closeSearch() : openSearch()));
 document.addEventListener('keydown', (e) => {
-  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.target.closest('input, select, dialog')) return;
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.target.closest('input, textarea, select, dialog')) return;
   e.preventDefault();
   openSearch();
 });
@@ -361,9 +570,9 @@ $('shot').addEventListener('click', async () => {
   button.disabled = true;
   timeline.stop();
   const year = state.year;
-  const name = ['spot', 'event'].includes(state.picked?.type) ? document.querySelector('#panel h2')?.textContent : '';
+  const name = ['spot', 'event', 'myth', 'tradition', 'conflict', 'saga'].includes(state.picked?.type) ? document.querySelector('#panel h2')?.textContent : '';
   try {
-    const blob = await takePicture(globe.map, { year, title: name || `${eraOf(year)}, ${centuryOf(year)}` });
+    const blob = await takePicture(globe.map, { year, title: name || chapterOf(year) });
     const file = `${['gaia', `${Math.abs(year)}${year < 0 ? 'bc' : 'ad'}`, slug(name || '')].filter(Boolean).join('-')}.png`;
     download(blob, file);
     say(`Picture saved as ${file}`);
@@ -376,17 +585,25 @@ $('shot').addEventListener('click', async () => {
 $('help').addEventListener('click', () => $('about').showModal());
 $('about').addEventListener('click', (e) => e.target === e.currentTarget && e.currentTarget.close());
 
-const layers = $('layers-menu');
-$('layers').addEventListener('click', () => {
-  layers.hidden = !layers.hidden;
-  $('layers').setAttribute('aria-expanded', String(!layers.hidden));
+// The two menus beside the tools. Opening one closes the other.
+const MENUS = [[$('layers'), $('layers-menu')], [$('myths'), $('myths-menu')]];
+const openMenu = (menu) => MENUS.forEach(([button, m]) => {
+  m.hidden = m !== menu || !m.hidden;
+  button.setAttribute('aria-expanded', String(!m.hidden));
+  pad();
 });
+function closeMenus() {
+  openMenu(null);
+}
+MENUS.forEach(([button, menu]) => button.addEventListener('click', () => openMenu(menu)));
+// The myths stay open while you explore the globe, because you tick, look and tick again.
 document.addEventListener('pointerdown', (e) => {
-  if (!layers.hidden && !e.target.closest('#layers-menu, #layers')) $('layers').click();
+  if (!$('layers-menu').hidden && !e.target.closest('#layers-menu, #layers, #myths')) closeMenus();
+  else if (innerWidth < 700 && !$('myths-menu').hidden && !e.target.closest('#myths-menu, #layers, #myths, #time')) closeMenus();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || e.target.closest('input, dialog')) return;
-  if (!layers.hidden) $('layers').click();
+  if (e.key !== 'Escape' || e.target.closest('input:not([type="checkbox"], [type="radio"]), textarea, dialog')) return;
+  if (MENUS.some(([, m]) => !m.hidden)) closeMenus();
   else if (state.picked) closePanel();
 });
 const toggle = (label, on, change, icon) => el('label', {}, el('input', { type: 'checkbox', checked: on, onchange: (e) => change(e.target.checked) }), icon && el('span', { class: 'icon', svg: iconSvg(icon, 20) }), label);
@@ -406,6 +623,7 @@ $('span').addEventListener('change', (e) => {
   state.span = e.target.value;
   shownKey = '';
   drawEvents();
+  drawMyths();
   refreshPanel();
 });
 
@@ -413,22 +631,39 @@ $('span').addEventListener('change', (e) => {
 let writing;
 function writeUrl() {
   clearTimeout(writing);
-  writing = setTimeout(() => history.replaceState(null, '', formatRoute(state)), 250);
+  writing = setTimeout(() => history.replaceState(null, '', formatRoute({ ...state, saga: state.saga?.id })), 250);
 }
 function usePicked(picked) {
-  if (picked && (picked.type !== 'event' || eventById.has(picked.id))) state.picked = picked;
+  if (!picked || (picked.type === 'event' && !eventById.has(picked.id))) return;
+  if (picked.type === 'myth' && !mythOf(picked.t, picked.id)) return;
+  if (picked.type === 'tradition' && !traditionOf(picked.t)) return;
+  if (picked.type === 'conflict' && !conflictOf(picked.id)) return;
+  if (picked.type === 'saga' && !state.saga) return;
+  state.picked = picked;
+}
+// The traditions a link needs ticked to show what it points at.
+function mythsOf(picked) {
+  if (picked?.type === 'conflict') return conflictOf(picked.id)?.sides.map((s) => s.t.id) ?? [];
+  return ['myth', 'tradition'].includes(picked?.type) ? [picked.t] : [];
 }
 // A link pasted into an open tab moves there without a reload.
 addEventListener('hashchange', () => {
   const to = parseRoute(location.hash);
+  state.myths.clear();
+  state.saga = sagaOf(to.saga);
+  state.stop = 0;
+  useSaga();
+  [...(to.myths ?? []), ...mythsOf(to.picked), state.saga?.t.id].filter(traditionOf).forEach((id) => state.myths.add(id));
   if (to.picked) usePicked(to.picked);
   else if (state.picked) closePanel();
   if (to.view) globe.flyTo(to.view.lng, to.view.lat, to.view.zoom);
+  mythsChanged(); // first, because the year may need a longer timeline
   if (to.year) timeline.go(to.year);
-  refreshPanel();
 });
 
 usePicked(saved.picked);
+useSaga();
+mythLayer.sync();
 pad();
 await update();
 document.body.classList.add('ready');

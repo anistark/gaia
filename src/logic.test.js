@@ -1,9 +1,13 @@
 import { fixText } from './fix.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addYears, centuryOf, clampYear, eraOf, formatSpan, formatYear, parseYear, posToYear, yearToPos } from './time.js';
+import { FIRST, LAST, addYears, centuryOf, chapterOf, clampYear, eraOf, formatSpan, formatYear, pace, parseYear, posToYear, range, rangeFor, yearToPos } from './time.js';
 import { datesIn, excerpt, lifeSections, parseArticle, passagesAbout, tidy } from './wiki.js';
 import { formatRoute, parseRoute } from './route.js';
+import { TRADITIONS, lineOf, mythActive, mythOf, mythRange, mythWhen, sagaOf, stepAt } from './myths.js';
+import { area, contains } from './geo.js';
+import { CONFLICTS, conflictActive, findConflicts, lockedConflicts, outvoted, saveReview, validReview } from './conflicts.js';
+import { REVIEWS } from './reviews.js';
 import { parseDate } from '../scripts/build-events.mjs';
 
 test('there is no year 0', () => {
@@ -28,6 +32,40 @@ test('timeline positions round trip', () => {
   assert.equal(yearToPos(-10000), 0);
   assert.equal(yearToPos(2026), 1);
   for (let y = 1500; y <= 2026; y += 7) assert.equal(posToYear(yearToPos(y)), y);
+});
+test('the timeline stretches to hold any year, and shrinks back', () => {
+  const history = { ...range };
+  assert.deepEqual(rangeFor([]), history);
+  assert.deepEqual(rangeFor([{ from: -9000, to: 1500 }]), history);
+  for (const [from, to] of [[-10001, 1], [-3891102, 428899], [-155520000000000, 2027], [-500, 9e9], [2500, 2600]]) {
+    const next = rangeFor([{ from, to }]);
+    assert.ok(next.first <= Math.min(from, FIRST) && next.last >= Math.max(to, LAST));
+    assert.equal(next.past > 0, from < FIRST);
+    assert.equal(next.future > 0, to > LAST);
+    Object.assign(range, next);
+    assert.deepEqual([yearToPos(next.first), yearToPos(next.last)], [0, 1]);
+    assert.deepEqual([posToYear(0), posToYear(1)], [next.first, next.last]);
+    let before = -Infinity;
+    for (let p = 0; p <= 1; p += 0.001) {
+      const y = posToYear(p);
+      assert.ok(y >= before && y !== 0, `${y} after ${before}`);
+      assert.ok(Math.abs(yearToPos(y) - p) < 0.01, `${y} sits where it was picked`);
+      before = y;
+    }
+    for (const y of [from, FIRST, -100, 1, 1066, LAST, to]) assert.equal(clampYear(y), y);
+    assert.equal(parseYear(formatYear(from)), from);
+    assert.equal(parseYear(formatYear(to)), to);
+    // Steps grow with the distance, but one never jumps past the edge of history.
+    for (let y = next.first; y < FIRST; y = addYears(y, 100 * pace(y))) assert.ok(addYears(y, 100 * pace(y)) <= FIRST + 100);
+  }
+  Object.assign(range, rangeFor([{ from: -4000000, to: 1 }]));
+  assert.equal(parseYear('2 million BC'), -2000000);
+  assert.equal(chapterOf(-2163102), 'Stone Age, about 2.2 million years ago');
+  assert.equal(chapterOf(-3891102), 'Before the Stone Age, about 3.9 million years ago');
+  Object.assign(range, history);
+  assert.equal(parseYear('2 million BC'), null);
+  assert.equal(clampYear(-2000000), FIRST);
+  assert.equal(chapterOf(-100), 'Classical Antiquity, 1st century BC');
 });
 test('dates are found in prose', () => {
   assert.deepEqual(datesIn('He ruled c. 120–88 BCE.'), [{ from: -120, to: -88 }]);
@@ -71,4 +109,121 @@ test('the position fix reads [latitude, longitude, year] with AD or BC on every 
   assert.equal(fixText({ lat: 22, lng: 79 }, -100), '[22.000, 79.000, 100 BC]');
   assert.equal(fixText({ lat: -33.9, lng: -70.65 }, 2026), '[-33.900, -70.650, 2026 AD]');
   assert.equal(fixText({ lat: -0.0001, lng: 0 }, 1), '[0.000, 0.000, 1 AD]');
+});
+test('every myth has a year with a source, a place or none, and its own name in the link', () => {
+  for (const t of TRADITIONS) {
+    assert.equal(new Set(t.all.map((s) => s.id)).size, t.all.length, t.id);
+    for (const s of [...t.all, ...t.ages]) {
+      assert.ok(Number.isInteger(s.from) && Number.isInteger(s.to) && s.from && s.to && s.from <= s.to, s.name ?? s.title);
+      assert.ok(s.source.length > 3 && !s.source.startsWith('~'), s.name ?? s.title);
+    }
+    for (const s of t.all) {
+      assert.equal(Boolean(s.place), Number.isFinite(s.lat) && Math.abs(s.lat) <= 85 && Math.abs(s.lng) <= 180, s.name);
+      assert.ok(mythActive(s, s.from), `${s.name} shows in the year we travel to`);
+    }
+    for (const s of t.realms) assert.ok(s.place && s.km > 10, s.name);
+  }
+});
+test('ticked myths stretch the timeline, and estimates say so', () => {
+  const rama = mythOf('indian', 'rama');
+  assert.ok(mythActive(rama, -2000000) && !mythActive(rama, -10000, 50));
+  assert.deepEqual(mythRange(new Set(['greek', 'norse'])), { ...range });
+  for (const t of TRADITIONS) {
+    const { first, last } = mythRange(new Set([t.id]));
+    for (const s of [...t.all, ...t.ages]) assert.ok(first <= s.from && last >= s.to, s.name ?? s.title);
+  }
+  assert.equal(mythWhen(rama), '2,163,102 BC to 867,102 BC');
+  assert.equal(mythWhen(mythOf('indian', 'kalki-still-to-come')), 'still to come, in 428,899 AD');
+  const troy = mythOf('greek', 'trojan-war');
+  assert.ok(!troy.estimated && mythActive(troy, -1184) && !mythActive(troy, -1100, 50));
+  const baldr = mythOf('norse', 'baldr');
+  assert.ok(baldr.estimated && mythWhen(baldr).startsWith('about '));
+});
+test('ticked myths and an open myth survive in the link', () => {
+  const view = { lat: 61, lng: 5, zoom: 3.6 };
+  for (const t of TRADITIONS) for (const s of t.all) {
+    const back = parseRoute(formatRoute({ year: -100, view, picked: { type: 'myth', t: t.id, id: s.id }, myths: new Set(['greek', t.id]) }));
+    assert.deepEqual(back, { year: -100, view, picked: { type: 'myth', t: t.id, id: s.id }, myths: [...new Set(['greek', t.id])] });
+  }
+  assert.deepEqual(parseRoute('#/100bc/22.00,79.00,2.2z/myth/norse').picked, { type: 'tradition', t: 'norse' });
+  assert.equal(parseRoute(formatRoute({ year: 1, view, myths: new Set() })).myths, undefined);
+  assert.equal(parseRoute('#/100bc/22.00,79.00,2.2z?myths=<b>').myths, undefined);
+});
+test('a kingdom with a shape says where its edges come from, and rules from inside them', () => {
+  for (const s of TRADITIONS.flatMap((t) => t.realms)) {
+    assert.equal(Boolean(s.shape), Boolean(s.edges), s.name);
+    if (!s.shape) continue;
+    assert.ok(contains(s.shape, s.lng, s.lat), `${s.name} is ruled from outside its land`);
+    assert.ok(s.area > 200 && s.area < 5e6 && !s.edges.endsWith('.'), s.name);
+  }
+  assert.ok(Math.abs(area(mythOf('greek', 'crete-of-minos').shape) / 8336 - 1) < 0.03, 'Crete has its real size');
+});
+test('kingdoms take over from each other without a year in which both stand', () => {
+  const at = (t, year) => TRADITIONS.find((x) => x.id === t).realms.filter((s) => mythActive(s, year, 50)).map((s) => s.name);
+  assert.ok(at('indian', -3186).includes('Kuru of Dhritarashtra'));
+  assert.ok(!at('indian', -3185).includes('Kuru of Dhritarashtra') && at('indian', -3185).includes('Indraprastha of the Pandavas') && at('indian', -3185).includes('Hastinapura of the Kauravas'));
+  assert.ok(at('indian', -3230).every((name) => name !== 'Conquests of Pandu') && at('indian', -3100).includes('Indraprastha of Vajra') && at('indian', -3100).includes('Kuru of Parikshit'));
+  // The Kuru throne is never empty from Shantanu until the Ganges takes the city.
+  for (let y = -3315; y < -2900; y++) assert.ok(at('indian', y).some((name) => /^Kuru|^Hastinapura|Pandu$|^Empire/.test(name)), String(y));
+  for (const t of TRADITIONS) for (const s of t.realms) {
+    const line = lineOf(s);
+    line.slice(1).forEach((o, i) => assert.ok(o.from > line[i].until, `${line[i].name} and ${o.name}`));
+  }
+});
+test('a story to slide through zooms the timeline in, and back out', () => {
+  const history = { ...range };
+  for (const g of TRADITIONS.flatMap((t) => t.sagas)) {
+    assert.equal(sagaOf(g.id), g);
+    if (g.route) {
+      assert.ok(g.steps.every((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng)) && g.year >= g.from && g.year <= g.to);
+      continue;
+    }
+    g.steps.forEach((s, i) => {
+      assert.ok(s.year >= g.from && s.year <= g.to && (!i || s.year > g.steps[i - 1].year), s.text);
+      assert.equal(stepAt(g, s.year), i);
+    });
+    assert.equal(stepAt(g, g.from), -1);
+    Object.assign(range, { view: { from: g.from, to: g.to } });
+    assert.deepEqual([yearToPos(g.from), yearToPos(g.to)], [0, 1]);
+    for (let y = g.from; y <= g.to; y++) if (y) assert.equal(posToYear(yearToPos(y)), y);
+    assert.ok(yearToPos(g.from - 1) < 0 && yearToPos(2026) > 0.99);
+    Object.assign(range, history);
+  }
+  const view = { lat: 26, lng: 77, zoom: 4.4 };
+  const link = formatRoute({ year: -3175, view, picked: { type: 'saga' }, myths: new Set(['indian']), saga: 'mahabharata' });
+  assert.equal(link, '#/3175bc/26.00,77.00,4.4z/story?myths=indian&story=mahabharata');
+  assert.deepEqual(parseRoute(link), { year: -3175, view, picked: { type: 'saga' }, myths: ['indian'], saga: 'mahabharata' });
+  assert.equal(parseRoute('#/3175bc/26.00,77.00,4.4z/story?myths=indian').picked, undefined);
+});
+test('two traditions at one place in the same years make one conflict, and a person has to settle it', () => {
+  const myth = (t, id, from, to, lat, lng, km) => ({ t, id, from, to, place: 'Here', lat, lng, km });
+  const one = { id: 'one' };
+  const two = { id: 'two' };
+  one.all = [myth(one, 'realm', -100, -50, 10, 10, 200), myth(one, 'tale', -80, -80, 10, 10), myth(one, 'twin', -80, -80, 50, 50)];
+  two.all = [myth(two, 'other', -80, -20, 10.1, 10), myth(two, 'later', -49, -20, 10, 10), myth(two, 'far', -80, -80, 13, 10), { ...myth(two, 'nowhere', -80, -80), place: undefined }];
+  const [c, ...rest] = findConflicts([one, two]);
+  assert.equal(rest.length, 0);
+  assert.equal(c.id, 'one.realm+one.tale+two.other');
+  assert.deepEqual([c.from, c.to, c.km], [-80, -50, 200]);
+  assert.ok(!validReview(c, { keep: 'both', why: ' ' }) && !validReview(c, { keep: 'three', why: 'x' }) && validReview(c, { keep: 'two', why: 'x' }));
+
+  const troy = CONFLICTS.find((x) => x.id.includes('greek.trojan-war'));
+  const both = new Set(['greek', 'roman']);
+  assert.ok(conflictActive(troy, -1184, 0) && !conflictActive(troy, -1000, 0));
+  saveReview(troy, null);
+  assert.ok(lockedConflicts(both).includes(troy) && !lockedConflicts(new Set(['greek'])).includes(troy));
+  assert.equal(outvoted(both).size, 0);
+  saveReview(troy, { keep: 'greek', why: 'Only a test' });
+  assert.ok(!lockedConflicts(both).includes(troy));
+  assert.deepEqual([...outvoted(both)].map((s) => s.id), ['aeneas']);
+  assert.equal(outvoted(new Set(['roman'])).size, 0);
+  const picked = { type: 'conflict', id: troy.id };
+  assert.deepEqual(parseRoute(formatRoute({ year: -1184, view: { lat: 1, lng: 2, zoom: 3 }, picked })).picked, picked);
+});
+test('every review in the project belongs to a real conflict and gives a reason', () => {
+  for (const [id, review] of Object.entries(REVIEWS)) {
+    const c = CONFLICTS.find((x) => x.id === id);
+    assert.ok(c, `${id} is no longer a conflict`);
+    assert.ok(validReview(c, review), id);
+  }
 });

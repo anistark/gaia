@@ -3,20 +3,25 @@ import { getArticle, lifeSections, mainSections, passagesAbout, wikiUrl } from '
 import { formatYear, formatSpan } from './time.js';
 import { formatDate } from './timeline.js';
 import { KINDS, rulersOf } from './data.js';
-import { iconSvg, PALETTE } from './mapstyle.js';
-import { regionOf, REGIONS, contains, countryAt, periodArticle } from './places.js';
+import { iconSvg, PALETTE, starOf } from './mapstyle.js';
+import { lineOf, mythWhen } from './myths.js';
+import { conflictTitle, isMine, reviewOf } from './conflicts.js';
+import { contains, distance } from './geo.js';
+import { regionOf, REGIONS, countryAt, periodArticle } from './places.js';
 
 const panel = document.getElementById('panel');
 const body = document.getElementById('panel-body');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let turn = 0;
 
-export function createPanel({ onClose, onEvent, onState, onYear }) {
+export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradition, onSaga, onStep, onConflict, onReview }) {
   document.getElementById('panel-close').addEventListener('click', onClose);
 
   function open(...nodes) {
     body.replaceChildren(...nodes.flat().filter(Boolean));
     body.scrollTop = 0;
     panel.classList.add('open');
+    panel.classList.remove('mythic', 'conflict');
     panel.inert = false;
     return ++turn;
   }
@@ -105,11 +110,74 @@ export function createPanel({ onClose, onEvent, onState, onYear }) {
     return el('section', {}, holder);
   };
 
-  const elsewhere = (name, wiki) => el('section', {}, el('h3', {}, 'Learn more'), el('div', { class: 'links' },
+  const elsewhere = (name, wiki, subject = 'history') => el('section', {}, el('h3', {}, 'Learn more'), el('div', { class: 'links' },
     link('Wikipedia', wikiUrl(wiki)),
     link('Britannica', `https://www.britannica.com/search?query=${encodeURIComponent(name)}`),
-    link('Videos', `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} history`)}`),
-    link('Old maps', 'https://www.oldmapsonline.org/')));
+    link('Videos', `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} ${subject}`)}`),
+    subject === 'history' && link('Old maps', 'https://www.oldmapsonline.org/')));
+
+  const badge = () => el('span', { class: 'badge' }, 'estimated');
+  // The striped edge that marks every card about a myth.
+  const dress = (t) => {
+    panel.classList.add('mythic');
+    panel.style.setProperty('--myth', t.colour);
+  };
+  const mythList = (title, list, lead) => list.length > 0 && el('section', {}, el('h3', {}, title), lead, el('ul', { class: 'rows' }, list.map((s) =>
+    el('li', {}, el('button', { type: 'button', class: 'row', onclick: () => onMyth(s) },
+      el('span', { class: s.place ? 'icon' : 'icon faint', svg: iconSvg(starOf(s), 24) }), el('span', { class: 'row-name' }, s.name),
+      el('span', { class: 'row-when' }, mythWhen(s), s.estimated && badge()))))));
+
+  // Stories that a myth is part of. One told by place holds the myths near its stops.
+  const sagasWith = (s) => s.t.sagas.filter((g) => g.from <= s.from && s.to <= g.to && (!g.route || s.km || g.steps.some((stop) => s.place && distance(stop, s) < 60)));
+  const sagaButton = (g) => el('button', { type: 'button', class: 'wide-button real', onclick: () => onSaga(g) }, `${g.route ? 'Follow' : 'Slide through'}: ${g.name}`);
+  const km2 = (n) => Number(n.toPrecision(2)).toLocaleString('en');
+
+  // How the land of a kingdom was drawn, and what was there before and after it.
+  const landOf = (s) => s.shape && el('section', {}, el('h3', {}, 'How far it reached'),
+    el('p', {}, `${s.edges}.`),
+    el('p', { class: 'quiet' }, `About ${km2(s.area)} km² as drawn. It follows those words. No map from the time exists.`));
+  const throughTime = (s) => {
+    const line = lineOf(s);
+    return line.length > 1 && el('section', {}, el('h3', {}, `Ruled from ${s.place} through time`), el('ol', { class: 'ladder' }, line.map((o) =>
+      el('li', { class: o === s ? 'now' : '' }, el('button', { type: 'button', class: 'row', 'aria-current': o === s ? 'true' : undefined, onclick: () => onMyth(o) },
+        el('span', { class: 'row-name' }, o.name), el('span', { class: 'row-when' }, mythWhen(o), o.estimated && badge(), o.area && el('span', { class: 'size' }, `${km2(o.area)} km²`)))))));
+  };
+
+  const verdict = (c, keep) => (keep === 'both' ? 'Both can stand' : `The ${c.sides.find((side) => side.t.id === keep).t.name} account stands here`);
+
+  function reviewForm(c) {
+    const why = el('textarea', { id: 'why', rows: 3, maxLength: 400 });
+    const save = el('button', { type: 'submit', class: 'wide-button', disabled: true }, 'Settle and unlock');
+    const form = el('form', { class: 'review' },
+      el('h3', {}, 'Your decision'),
+      ['both', ...c.sides.map((side) => side.t.id)].map((keep) => el('label', {}, el('input', { type: 'radio', name: 'keep', value: keep }), verdict(c, keep))),
+      el('p', { class: 'quiet' }, 'If you choose one account, the other leaves the map here while both traditions are ticked.'),
+      el('label', { class: 'why', htmlFor: 'why' }, 'Why?'), why, save);
+    const chosen = () => form.querySelector('input:checked')?.value;
+    form.addEventListener('input', () => (save.disabled = !chosen() || !why.value.trim()));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      onReview(c, { keep: chosen(), why: why.value.trim().replace(/\s+/g, ' ') });
+    });
+    return form;
+  }
+
+  function settled(c, review) {
+    const copy = el('button', { type: 'button', class: 'wide-button', onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(`  ${JSON.stringify(c.id)}: ${JSON.stringify(review)},`);
+        copy.textContent = 'Copied. Paste it into src/reviews.js';
+      } catch {
+        copy.textContent = 'The browser did not allow copying';
+      }
+    } }, 'Copy for the project');
+    return el('section', { class: 'review' },
+      el('h3', {}, verdict(c, review.keep)),
+      el('p', {}, review.why),
+      el('p', { class: 'quiet' }, isMine(c) ? 'Settled by you. Only this browser knows it, until you add it to the project.' : 'Settled by a person and saved in the project.'),
+      isMine(c) && copy,
+      el('button', { type: 'button', class: 'text-button', onclick: () => onReview(c, null) }, 'Lock it again'));
+  }
 
   return {
     close() {
@@ -118,7 +186,7 @@ export function createPanel({ onClose, onEvent, onState, onYear }) {
       panel.inert = true;
     },
 
-    showState(p, year, active, geometry, spot) {
+    showState(p, year, active, geometry, spot, myths) {
       const inside = active.filter((e) => contains(geometry, e.x, e.l));
       const article = el('div', {});
       open(
@@ -127,6 +195,7 @@ export function createPanel({ onClose, onEvent, onState, onYear }) {
         el('p', { class: 'quiet' }, `These borders: ${formatSpan(p.from, p.to)}. About ${Math.round(p.area).toLocaleString('en')} km².`),
         article,
         listOf('Events here', inside.filter((e) => !['person', 'monument', 'learning'].includes(e.k)).sort((a, b) => Math.abs(a.y - year) - Math.abs(b.y - year))),
+        mythList('Myths set here at this time', myths.filter((s) => s.place && contains(geometry, s.lng, s.lat))),
         listOf('Alive at this time, born here', inside.filter((e) => e.k === 'person').sort((a, b) => b.s - a.s)),
         listOf('Already standing', inside.filter((e) => e.k === 'monument' || e.k === 'learning').sort((a, b) => b.s - a.s)),
         spot && spotHistory(spot.lng, spot.lat, year),
@@ -176,7 +245,101 @@ export function createPanel({ onClose, onEvent, onState, onYear }) {
       fillArticle(article, e.n, undefined, { sections: 'main' });
     },
 
-    showWorld(year, borders, active) {
+    // One tradition: every age and story in order, also those without a place on the map.
+    showTradition(t) {
+      open(
+        el('p', { class: 'kicker with-icon' }, el('span', { class: 'icon', svg: iconSvg(`star-${t.id}`, 24) }), 'Myths'),
+        el('h2', {}, `${t.name} myths`),
+        el('p', { class: 'quiet' }, t.order),
+        t.sagas.map(sagaButton),
+        mythList('Kingdoms', t.realms),
+        t.ages.map((a) => mythList(a.title, a.stories, el('p', { class: 'quiet dated' }, `${a.note}. `, capital(mythWhen(a)), a.estimated && badge()))),
+      );
+      dress(t);
+    },
+
+    // One story to slide through, with its turning points.
+    showSaga(g) {
+      const article = el('div', {});
+      open(
+        el('p', { class: 'kicker with-icon' }, el('span', { class: 'icon', svg: iconSvg(`star-${g.t.id}`, 24) }), `${g.t.name} myth`),
+        el('h2', {}, g.name),
+        el('p', { class: 'quiet' }, g.note),
+        el('section', {}, el('h3', {}, g.route ? 'The stops' : 'Turning points'), el('ol', { class: g.route ? 'ladder steps stops' : 'ladder steps' }, g.steps.map((s, i) =>
+          el('li', {}, el('button', { type: 'button', class: 'row', onclick: () => onStep(i) },
+            el('span', { class: 'row-when' }, s.year ? formatYear(s.year) : i + 1, s.estimated && badge()), el('span', { class: 'row-name' }, s.text)))))),
+        article,
+        el('section', {}, el('button', { type: 'button', class: 'text-button', onclick: () => onTradition(g.t) }, `All ${g.t.name} myths`)),
+        elsewhere(g.name, g.wiki, 'mythology'),
+      );
+      dress(g.t);
+      fillArticle(article, g.wiki, undefined, { sections: 'main' });
+    },
+    // The card stays as it is while time moves. Only the mark on its list goes along.
+    markStep(now) {
+      body.querySelectorAll('.steps li').forEach((li, i) => {
+        li.classList.toggle('now', i === now);
+        if (i === now) li.firstChild.setAttribute('aria-current', 'step');
+        else li.firstChild.removeAttribute('aria-current');
+      });
+      // Keep it in sight, unless the reader has scrolled on to the article.
+      const steps = body.querySelector('.steps');
+      if (steps && steps.getBoundingClientRect().bottom > body.getBoundingClientRect().top + 60) steps.children[now]?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+    },
+
+    // Both accounts side by side, and the form a person settles them with. Nothing here decides by itself.
+    showConflict(c) {
+      const review = reviewOf(c);
+      const articles = c.sides.map(() => el('div', {}));
+      open(
+        el('p', { class: 'kicker with-icon' }, !review && el('span', { class: 'icon', svg: iconSvg('lock', 24) }), review ? 'Settled conflict' : 'Conflict, needs review'),
+        el('h2', {}, conflictTitle(c)),
+        el('p', { class: 'dated' }, capital(mythWhen({ from: c.from, to: c.to, estimated: false }))),
+        el('p', { class: 'quiet' }, 'Both traditions tell of this place in the same years. Read both, then decide.'),
+        c.sides.map((side, i) => el('div', { class: 'account', style: `--myth:${side.t.colour}` }, mythList(`${side.t.name} account`, side.list), articles[i])),
+        review ? settled(c, review) : reviewForm(c),
+      );
+      if (!review) panel.classList.add('conflict');
+      c.sides.forEach((side, i) => fillArticle(articles[i], side.list[0].wiki, undefined, { sections: 'none' }));
+    },
+
+    showMyth(s, others, onReal, conflicts) {
+      const article = el('div', {});
+      open(
+        el('p', { class: 'kicker with-icon' }, el('span', { class: 'icon', svg: iconSvg(starOf(s), 24) }), s.km ? `${s.kind} of ${s.t.name} myth` : `${s.t.name} myth`),
+        el('h2', {}, s.name),
+        el('p', { class: 'dated' }, capital(mythWhen(s)), s.estimated && badge()),
+        el('p', { class: 'quiet' }, s.estimated ? `Nobody recorded a date. ${s.source}.` : `Date: ${s.source}.`),
+        el('p', { class: 'quiet' }, s.shape ? (s.kind === 'Kingdom' ? `Ruled from ${s.place}.` : 'Its land on the map is drawn from words.') : s.km ? `Around ${s.place}. No source says how far it reached, so it is only a circle.` : s.place ? `Linked by tradition to ${s.place}.` : 'No known place on Earth.'),
+        conflicts.map((c) => el('button', { type: 'button', class: reviewOf(c) ? 'text-button' : 'wide-button locked', onclick: () => onConflict(c) },
+          !reviewOf(c) && el('span', { class: 'icon', svg: iconSvg('lock', 24) }), reviewOf(c) ? `Settled: ${conflictTitle(c)}` : `${conflictTitle(c)}. Needs review`)),
+        sagasWith(s).map(sagaButton),
+        s.place && el('button', { type: 'button', class: 'wide-button real', onclick: onReal }, 'What history records here'),
+        landOf(s),
+        throughTime(s),
+        article,
+        mythList('Other myths at this time', others),
+        el('section', {}, el('button', { type: 'button', class: 'text-button', onclick: () => onTradition(s.t) }, `All ${s.t.name} myths`)),
+        elsewhere(s.name, s.wiki, 'mythology'),
+      );
+      dress(s.t);
+      fillArticle(article, s.wiki, undefined, { sections: 'main' });
+    },
+
+    // Older than any map, or still to come. Only myths reach this far.
+    showBeyond(year, myths) {
+      const article = el('div', {});
+      open(
+        el('p', { class: 'kicker' }, year > 0 ? 'Still to come' : 'Before recorded history'),
+        el('h2', {}, formatYear(year)),
+        el('p', { class: 'quiet' }, year > 0 ? 'Nobody knows the borders or events of this year, so the globe shows only myths.' : 'No map or dated event is this old, so the globe shows only myths. The land looks as it does today.'),
+        mythList('Myths at this time', myths),
+        el('section', {}, el('h3', {}, year > 0 ? 'What science expects' : 'What science knows'), article),
+      );
+      fillArticle(article, year > 0 ? 'Timeline of the far future' : year < -3300000 ? 'Pliocene' : 'Paleolithic', undefined, { sections: 'none' });
+    },
+
+    showWorld(year, borders, active, myths) {
       const big = borders.filter((b) => !b.properties.group).sort((a, b) => b.properties.area - a.properties.area).slice(0, 10);
       const dated = active.filter((e) => !['person', 'monument', 'learning'].includes(e.k)).sort((a, b) => b.s - a.s);
       const people = active.filter((e) => e.k === 'person' && year - e.y >= 12).sort((a, b) => b.s - a.s);
@@ -188,6 +351,7 @@ export function createPanel({ onClose, onEvent, onState, onYear }) {
             el('span', { class: 'swatch', style: `background:${PALETTE[b.properties.colour]}` }), el('span', { class: 'row-name' }, b.properties.name),
             el('span', { class: 'row-when' }, `${(b.properties.area / 1e6).toFixed(b.properties.area < 1e6 ? 2 : 1)}M km²`))))))
           : el('p', { class: 'quiet' }, 'No states are on record this early. Try 3400 BC or later.'),
+        mythList('Myths at this time', myths),
         listOf('Well known people alive', people, 8),
         ...REGIONS.map((r) => listOf(r, dated.filter((e) => regionOf(e.x, e.l) === r), 4)),
       );
@@ -203,6 +367,7 @@ const HISTORY = {
   'Eq. Guinea': 'Equatorial Guinea', "Côte d'Ivoire": 'Ivory Coast', 'W. Sahara': 'Western Sahara', 'Solomon Is.': 'Solomon Islands', Georgia: 'Georgia (country)', Bahamas: 'the Bahamas', Gambia: 'the Gambia', Macedonia: 'North Macedonia', eSwatini: 'Eswatini',
 };
 
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
 export const plain = (title) => title.replace(/ \([^)]*\)$/, '');
 
 function shorten(text, max) {

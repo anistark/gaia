@@ -1,5 +1,5 @@
 // Turns the Cliopatria dataset into small files the browser can load on demand.
-// Usage: npm run data:borders -- /path/to/cliopatria.geojson
+// Usage: just borders /path/to/cliopatria.geojson
 //
 // Output, in public/data/borders:
 //   manifest.json   which file covers which years

@@ -4,19 +4,28 @@ Thanks for helping. Gaia is plain JavaScript with [MapLibre GL JS](https://mapli
 
 ## Set up
 
-You need Node.js 22.12 or newer.
+You need [Node.js](https://nodejs.org) 26 or newer, [pnpm](https://pnpm.io/installation) and [just](https://just.systems). `just` on its own lists every command.
 
 ```bash
-npm install
-npm run dev
+just install
+just dev
 ```
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Runs the app and reloads it as you edit |
-| `npm test` | Checks the date, text and link logic |
-| `npm run build` | Makes a static site in `dist/` that any web host can serve |
-| `npm run preview` | Serves that build so you can try it |
+Each `just` command runs a pnpm one, so you can also use pnpm directly.
+
+| just | pnpm | What it does |
+| --- | --- | --- |
+| `just install` | `pnpm install` | Gets the packages Gaia needs |
+| `just dev` | `pnpm dev` | Runs the app and reloads it as you edit |
+| `just test` | `pnpm test` | Checks the date, text, myth and link logic |
+| `just check-myths` | `pnpm check:myths` | Checks every myth article and place against Wikipedia |
+| `just build` | `pnpm build` | Makes a static site in `dist/` that any web host can serve |
+| `just preview` | `pnpm preview` | Serves that build so you can try it |
+| `just borders <file>` | `pnpm data:borders <file>` | Rebuilds the borders |
+| `just events` | `pnpm data:events` | Rebuilds the events |
+| `just shapes` | `pnpm data:shapes` | Redraws the kingdoms of myth |
+
+Add packages with `pnpm add`. pnpm does not let a package run code while it installs unless `pnpm-workspace.yaml` allows it.
 
 ## Where things are
 
@@ -26,23 +35,36 @@ npm run dev
 | `src/globe.js` | Map behaviour, border fades, stars and sunlight |
 | `src/mapstyle.js` | The look of the map: colours, borders, lettering and markers |
 | `src/timeline.js`, `src/pin.js` | The timeline and its pin |
-| `src/time.js` | Year maths, eras and date text |
+| `src/myths.js`, `src/mythlayer.js` | The myths with their dates, and the checklist and timeline bands that show them |
+| `src/realms.js` | The kingdoms of myth, how they changed, and the stories to slide through |
+| `src/shapes.json` | The land of those kingdoms. `scripts/build-shapes.mjs` writes it, so never edit it by hand |
+| `src/geo.js` | Distance, area, and whether a point lies in a shape |
+| `src/conflicts.js`, `src/reviews.js` | Finds places that two traditions claim at once, and the decisions people made about them |
+| `src/time.js` | Year maths, the timeline scale and how far it stretches, eras and date text |
 | `src/panel.js`, `src/wiki.js` | The details card and reading Wikipedia |
 | `src/data.js`, `src/places.js` | Borders, events, peoples and regions |
-| `src/route.js` | Shareable links, such as `#/100bc/22.00,79.00,2.2z` |
+| `src/route.js` | Shareable links, such as `#/100bc/22.00,79.00,2.2z?myths=greek,norse` |
 | `src/fix.js` | The live coordinates |
 | `src/picture.js` | Saving a picture |
 | `src/brand.js`, `src/glass.js` | The water lettering and the glass effect |
 | `src/dom.js` | A small helper that builds page elements |
 | `src/style.css`, `src/cursors/` | Page styles and mouse pointers |
 | `src/logic.test.js` | The tests |
+| `public/logo.svg` | The logo |
+| `public/logo-clear.svg` | The logo without its black tile, for dark backgrounds only |
+| `public/favicon.svg`, `public/favicon.ico` | The browser tab icon, with plain rings because runes blur when small |
+| `public/apple-touch-icon.png` | The logo for iPhone home screens |
 | `public/data/` | Generated border and event files |
-| `scripts/` | The scripts that generate them |
+| `scripts/` | The scripts that generate them, and the myth check |
 
 ## Rules that are easy to miss
 
 - Years are whole numbers. Negative means BC, and there is no year 0. Use the helpers in `src/time.js` instead of adding years by hand.
 - Do not store article text. Read it live from Wikipedia, and add it to the page as text, never as HTML.
+- Every myth has a year and a source for it. If nobody recorded a date, start the source with `~` and give the reason for your guess, and the page marks it "estimated". Never pass a guess off as a traditional date. Leave the place out when nobody knows it. Run `just check-myths` after a change. A myth may have any year, far in the past or the future. The timeline stretches to hold it as soon as its tradition is ticked, so there is no range to change.
+- A kingdom of myth gets a shape only if a source says how far it reached. Put its points in `scripts/build-shapes.mjs`, run `just shapes`, then name the shape in `src/realms.js` with the words it follows and where they come from: `(Wikipedia, Article)`, or the text itself, such as `(Mahabharata, Adi Parva 140)`. Section numbers follow the English translations on Project Gutenberg: Ganguli for the Mahabharata, Griffith for the Ramayana and Dutt for the Vishnu Purana. If a text names a land without a border, say in the edge note that the line is a guess. Without a source it stays a circle. When a kingdom grows or splits, add another entry with its own years. When one ends in the year the next begins, only the next one shows in that year.
+- Stripes mean myth. Do not use them for anything real.
+- A conflict between myths is settled by a person, never by a script or an AI. Settle it on its card, press "Copy for the project", paste the line into `src/reviews.js` and open a pull request. If a conflict gains or loses a myth, its old review no longer counts and the tests ask for a new one.
 - Do not edit `public/data/` by hand. Change the script and rebuild.
 - Every data source needs its credit in the README, in the About window, on the map and in saved pictures. Check the licence before adding a new one.
 - Keep `License.txt` next to the Dune Rise font. Its licence requires it.
@@ -53,13 +75,13 @@ npm run dev
 Borders: download and unzip `cliopatria.geojson.zip` from [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), then run:
 
 ```bash
-npm run data:borders -- /path/to/cliopatria.geojson
+just borders /path/to/cliopatria.geojson
 ```
 
 Events come straight from Wikidata:
 
 ```bash
-npm run data:events
+just events
 ```
 
 ## Deploy
@@ -72,7 +94,7 @@ Gaia's code is under the [MIT License](LICENSE). By sending a change you agree t
 
 ## Before you send a change
 
-1. Run `npm test` and `npm run build`.
+1. Run `just test` and `just build`.
 2. Try it at desktop and phone size, over dark sea and over bright land.
 3. Check that it works with the keyboard and with reduced motion turned on.
 4. Keep each change to one topic, and say what it does and why. Add a screenshot if it changes the look.

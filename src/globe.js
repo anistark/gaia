@@ -2,8 +2,10 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { KINDS, lasting } from './data.js';
-import { EMPTY, FONT, STYLE, addImages } from './mapstyle.js';
+import { EMPTY, FONT, STYLE, addImages, starOf } from './mapstyle.js';
 import { modernCountries } from './places.js';
+import { mythWhen } from './myths.js';
+import { conflictTitle } from './conflicts.js';
 
 maplibregl.setWorkerUrl?.(workerUrl);
 
@@ -46,6 +48,7 @@ class Fader {
       this.waiting = features;
       return;
     }
+    if (features.length) this.cleared = false;
     for (const item of this.items.values()) item.goal = 0;
     for (const f of features) {
       const item = this.items.get(f.id);
@@ -98,13 +101,29 @@ class Fader {
         moving = true;
       }
       this.frame = moving ? requestAnimationFrame(tick) : null;
+      // Once everything has faded out, empty the map too. Invisible names would still push other markers away.
+      if (!moving && !this.items.size && !this.busy && !this.cleared) {
+        this.cleared = true;
+        this.set([]);
+      }
     };
     this.frame = requestAnimationFrame(tick);
   }
 }
 
+const mythProps = (s) => ({ key: s.id, t: s.t.id, name: s.name, colour: s.t.colour, guess: s.estimated, tip: `${s.name}, ${s.t.name} myth, ${mythWhen(s)}${s.estimated ? ' (estimated)' : ''}` });
+function circle(lng, lat, km) {
+  const r = km / 111.2;
+  const ring = Array.from({ length: 65 }, (_, i) => {
+    const a = (i / 64) * 2 * Math.PI;
+    return [lng + (r * Math.cos(a)) / Math.cos((lat * Math.PI) / 180), lat + r * Math.sin(a)];
+  });
+  return { type: 'Polygon', coordinates: [ring] };
+}
+
 const asIs = (f) => f;
 const asName = (f) => ({ type: 'Feature', id: f.id, geometry: { type: 'Point', coordinates: [f.properties.x, f.properties.y] }, properties: f.properties });
+const asSeat = (f) => ({ type: 'Feature', id: f.id, geometry: f.properties.seat && { type: 'Point', coordinates: f.properties.seat }, properties: { colour: f.properties.colour } });
 
 export async function createGlobe({ view, onPick, onMove, onTravel, onProblem }) {
   // Map labels are drawn from the page font, so it has to be there first. The sample covers accented letters.
@@ -130,13 +149,30 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
 
   const states = new Fader(map, [{ id: 'states', make: asIs }, { id: 'tints', make: asIs }, { id: 'names', make: asName }]);
   const peoples = new Fader(map, [{ id: 'peoples', make: asIs }, { id: 'peopleNames', make: asName }]);
+  const realms = new Fader(map, [{ id: 'realms', make: asIs }, { id: 'realmNames', make: asName }, { id: 'seats', make: asSeat }]);
+  const myths = new Fader(map, [{ id: 'myths', make: asIs }]);
+  // The lock sits on the top edge of the red circle, clear of the names inside it.
+  const conflicts = new Fader(map, [{ id: 'conflicts', make: asIs }, { id: 'locks', make: asName }]);
   const tip = document.getElementById('tip');
   let hover = null;
 
   const at = (point) => {
     const near = [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]];
+    const asMyth = (f, more) => ({ myth: { t: f.properties.t, id: f.properties.key }, name: f.properties.tip, ...more });
+    const clash = (box, layer) => {
+      const f = map.queryRenderedFeatures(box, { layers: [layer] }).find((c) => conflicts.has(c.id));
+      return f && { source: 'conflicts', id: f.id, conflict: f.properties.key, name: f.properties.tip };
+    };
+    const lock = clash(near, 'locks');
+    if (lock) return lock;
+    const star = map.queryRenderedFeatures(near, { layers: ['myths'] }).find((f) => myths.has(f.id));
+    if (star) return asMyth(star);
     const event = map.queryRenderedFeatures(near, { layers: ['events'] })[0];
     if (event) return { event: event.properties.id, name: event.properties.name };
+    const red = clash(point, 'conflicts');
+    if (red) return red;
+    const realm = map.queryRenderedFeatures(point, { layers: ['realms', 'realm-names'] }).find((f) => realms.has(f.id));
+    if (realm) return asMyth(realm, { source: 'realms', id: realm.id });
     const state = map.queryRenderedFeatures(point, { layers: ['states'] }).filter((f) => states.has(f.id)).sort((a, b) => a.properties.area - b.properties.area)[0];
     if (state) return { source: 'states', id: state.id, state: state.properties, name: state.properties.name };
     const people = map.queryRenderedFeatures(point, { layers: ['peoples'] }).find((f) => peoples.has(f.id));
@@ -227,6 +263,34 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
           };
         }),
       });
+    },
+    // Myths of this year, with real history still underneath.
+    setMyths(list) {
+      const near = new Map();
+      const spots = list.filter((s) => s.place && !s.km).map((s) => {
+        const key = `${s.lat},${s.lng}`;
+        near.set(key, (near.get(key) ?? -1) + 1);
+        return { type: 'Feature', id: s.n, geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { ...mythProps(s), icon: starOf(s), nth: near.get(key) } };
+      });
+      // The key makes a star that moves over for another one count as a new shape.
+      myths.set(spots.map((f) => ({ ...f, id: f.id * 10 + Math.min(9, f.properties.nth) })));
+      // Smaller kingdoms lie on top of larger ones, so each can be picked.
+      const size = (s) => s.area ?? Math.PI * s.km ** 2;
+      realms.set(list.filter((s) => s.km).sort((a, b) => size(b) - size(a)).map((s) => ({ type: 'Feature', id: s.n, geometry: s.shape ?? circle(s.lng, s.lat, s.km), properties: { ...mythProps(s), lean: s.n % 2 ? '' : '-back', x: s.middle?.[0] ?? s.lng, y: s.middle?.[1] ?? s.lat, drawn: Boolean(s.shape), order: s.n, seat: s.shape && s.kind === 'Kingdom' ? [s.lng, s.lat] : null } })));
+    },
+    // The stops of a journey, joined in order. null takes it off the map.
+    setRoute(saga) {
+      const point = (s) => [s.lng, s.lat];
+      map.getSource('route').setData(saga ? { type: 'FeatureCollection', features: [
+        { type: 'Feature', geometry: { type: 'LineString', coordinates: saga.steps.map(point) }, properties: { colour: saga.t.colour } },
+        ...saga.steps.map((s, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: point(s) }, properties: { colour: saga.t.colour, nth: String(i + 1) } })),
+      ] } : EMPTY);
+    },
+    setConflicts(list) {
+      conflicts.set(list.map((c) => ({
+        type: 'Feature', id: c.n, geometry: circle(c.lng, c.lat, c.km),
+        properties: { key: c.id, tip: `${conflictTitle(c)}. Needs review`, claims: c.sides.map((s) => `${s.list[0].name} (${s.t.name})`).join('\n'), x: c.lng, y: c.lat + c.km / 111.2 },
+      })));
     },
     show(layers, visible) {
       for (const id of layers) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');

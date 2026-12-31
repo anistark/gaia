@@ -1,4 +1,5 @@
 import { feature } from 'topojson-client';
+import { contains } from './geo.js';
 import countriesUrl from 'world-atlas/countries-50m.json?url';
 
 let countries;
@@ -10,20 +11,6 @@ export function modernCountries() {
 
 export async function countryAt(lng, lat) {
   return (await modernCountries()).features.find((f) => contains(f.geometry, lng, lat))?.properties.name ?? null;
-}
-
-export function contains(geometry, lng, lat) {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
-  return polygons.some((rings) => {
-    let inside = false;
-    for (const ring of rings)
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i];
-        const [xj, yj] = ring[j];
-        if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-    return inside;
-  });
 }
 
 export const REGIONS = ['Europe', 'Middle East and North Africa', 'Sub-Saharan Africa', 'South Asia', 'Central and North Asia', 'East Asia', 'Southeast Asia', 'North America', 'Central and South America', 'Oceania'];

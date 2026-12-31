@@ -1,6 +1,8 @@
 :root {
   color-scheme: dark;
   --void: #08080a;
+  --lanes: 0px;
+  --locked: #ff2436;
   --gate: #121318;
   --emulsion: #1d1e24;
   --edge: rgba(242, 236, 224, 0.16);
@@ -15,6 +17,7 @@
   --drag: url("./cursors/drag.svg") 12 12, grabbing;
   --scrub: url("./cursors/scrub.svg") 16 16, ew-resize;
   --text: url("./cursors/text.svg") 16 16, text;
+  --sky: #7fd6ff; /* links */
   --terminal: #33ff33; /* only for the position fix and the search bar */
   /* Neon, for the icons only */
   --edgerunner: #fcee0a;
@@ -36,7 +39,8 @@ input:not([type="checkbox"]), #panel-body p, #about p, #about li { cursor: var(-
 #map .maplibregl-canvas-container.over { cursor: var(--lock); }
 #map .maplibregl-canvas-container:active { cursor: var(--drag); }
 button { background: none; border: 0; padding: 0; }
-a { color: var(--lamp); text-decoration-color: var(--halation); text-underline-offset: 4px; }
+a, .text-button { color: var(--sky); text-decoration: none; transition: color 0.2s; }
+a:hover, .text-button:hover { color: #fff; }
 :focus-visible { outline: 2px solid var(--halation); outline-offset: 2px; }
 h1, h2, h3, p, ul, ol, figure, blockquote { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
@@ -111,7 +115,7 @@ body:has(#results:not([hidden])) #fix { opacity: 0; }
 #search-open svg { scale: 0.82; }
 #rail svg, #search-open svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 /* Neon glow: yellow orients and explains, cyan changes the view, red records. */
-#help, #world { --neon: var(--edgerunner); }
+#help, #world, #myths { --neon: var(--edgerunner); }
 #tilt, #layers, #whole { --neon: var(--neon-cyan); }
 #shot { --neon: var(--neon-red); }
 #rail svg { stroke: color-mix(in srgb, var(--neon) 30%, var(--lamp)); filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--neon) 60%, transparent)) drop-shadow(0 0 8px color-mix(in srgb, var(--neon) 38%, transparent)); transition: stroke 0.25s, filter 0.25s; }
@@ -153,7 +157,7 @@ option { background: var(--gate); }
 #play[aria-pressed="true"] { border-color: var(--halation); }
 #play[aria-pressed="true"]::before { width: 12px; height: 14px; border: solid currentColor; border-width: 0 4px; margin: 0; }
 .when { display: grid; justify-items: center; }
-#year { width: 7.6ch; padding: 0; border: 0; background: none; text-align: center; font-size: 36px; line-height: 1.25; }
+#year { width: max(7.6ch, var(--chars, 0) * 1ch); padding: 0; border: 0; background: none; text-align: center; font-size: 36px; line-height: 1.25; }
 #year:hover { text-decoration: underline 2px var(--halation); text-underline-offset: 8px; }
 #year:focus { outline: 0; text-decoration: underline 2px var(--halation); text-underline-offset: 8px; }
 #era { color: var(--soft); font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; }
@@ -168,6 +172,65 @@ option { background: var(--gate); }
 #months button { height: 32px; padding: 0 12px; color: var(--soft); font-size: 14px; white-space: nowrap; transition: color 0.2s; }
 #months button:hover { color: var(--lamp); }
 #months button[aria-pressed="true"] { color: var(--lamp); text-decoration: underline 2px var(--halation); text-underline-offset: 6px; }
+
+/* Myths over history. Stripes mean myth, the colour says which tradition. --lanes is the height of the bands above the line. */
+/* A story takes the place of the months, because myths have none. */
+#months[hidden], #saga[hidden] { display: none; }
+#saga { display: flex; align-items: stretch; justify-content: center; gap: 4px; width: min(980px, 100%); height: 64px; /* room for three lines, so nothing jumps */ margin: 0 auto; padding: 0 12px; }
+#saga button { transition: background 0.2s, color 0.2s; border-radius: 8px; }
+#saga button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+#saga button:disabled { opacity: 0.3; cursor: default; }
+#saga svg { display: block; width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; }
+#saga-back, #saga-next { flex: none; width: 44px; }
+#saga #saga-open { flex: 1; min-width: 0; padding: 4px 10px; font: 400 15px/1.35 var(--font); text-transform: none; text-align: center; }
+#saga-name { display: block; color: var(--myth); font-size: 14px; font-weight: 600; }
+#saga-leave { flex: none; padding: 0 14px; color: var(--soft); font-size: 14px; }
+#saga #saga-leave svg { display: none; }
+#saga-title { margin: 16px 0 2px; }
+#saga-list .stripes { flex: none; }
+.steps .row { align-items: baseline; }
+.steps .row-when { flex: 0 0 104px; max-width: none; text-align: left; }
+.stops .row-when { flex-basis: 20px; }
+.steps .badge { display: block; width: fit-content; margin: 2px 0 0; }
+.size { display: block; }
+#lanes { display: block; width: 100%; height: var(--lanes); margin-top: 8px; cursor: var(--link); }
+#myths-menu { position: fixed; z-index: 4; top: 16px; right: 72px; width: 350px; }
+#myths-menu .scroll { padding: 14px 20px 16px; max-height: calc(100vh - 236px - var(--lanes)); overflow: auto; }
+#myth-list { margin-top: 6px; }
+#myth-list > div { display: flex; align-items: center; gap: 8px; }
+#myth-list label { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 38px; cursor: var(--link); }
+#myth-list input { flex: none; width: 17px; height: 17px; accent-color: var(--lamp); }
+.stripes { flex: none; width: 28px; height: 14px; border: 1px solid var(--myth); background: repeating-linear-gradient(135deg, var(--myth) 0 2px, transparent 2px 6px); }
+#myth-list button { padding: 8px 0 8px 8px; color: var(--sky); font-size: 14px; transition: color 0.2s; }
+#myth-list button:hover { color: #fff; }
+#myth-now { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 14px; }
+.jump { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.jump button { min-height: 40px; border: 1px solid var(--edge); border-radius: 8px; font-size: 14px; transition: background 0.2s; }
+.jump button:hover { background: var(--emulsion); }
+.myth-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#myth-all { padding: 6px 0; color: var(--sky); font-size: 14px; white-space: nowrap; transition: color 0.2s; }
+#myth-all:hover { color: #fff; }
+/* Red and solid means that two traditions clash and nobody has settled it. */
+.locked { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; border-color: var(--locked); border-radius: 8px; background: rgba(255, 36, 54, 0.16); }
+.locked[hidden] { display: none; }
+.locked:hover { background: rgba(255, 36, 54, 0.3); }
+#panel.conflict::before { background: var(--locked) left / 6px 100% no-repeat; background-image: linear-gradient(var(--locked), var(--locked)); background-color: transparent; }
+#panel.conflict #panel-body { padding-left: 28px; }
+.account { margin-top: 24px; padding-top: 2px; border-top: 3px solid var(--myth); }
+.account h3 { color: var(--myth); }
+.review { margin-top: 28px; padding-top: 4px; border-top: 1px solid var(--edge); }
+.review label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: var(--link); }
+.review input { flex: none; width: 17px; height: 17px; accent-color: var(--lamp); }
+.review .why { margin-top: 6px; }
+.review textarea { width: 100%; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(8, 8, 10, 0.5); color: inherit; font: inherit; font-size: 16px; resize: vertical; }
+.review button:disabled { opacity: 0.45; cursor: default; }
+.badge { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px dashed currentColor; border-radius: 4px; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+#panel.mythic::before { background: repeating-linear-gradient(135deg, var(--myth) 0 3px, transparent 3px 9px) left / 10px 100% no-repeat; }
+#panel.mythic #panel-body { padding-left: 28px; }
+.mythic .dated { font-weight: 500; }
+.mythic .quiet.dated { font-weight: 400; margin-bottom: 6px; }
+.real { margin-top: 14px; }
+.icon.faint { opacity: 0.4; }
 
 /* Liquid glass. The backdrop is darkened first, so text stays readable over bright desert. --lens is set by glass.js where the browser can bend it. */
 .glass {
@@ -186,7 +249,7 @@ option { background: var(--gate); }
 .glass { --emulsion: rgba(255, 255, 255, 0.12); --edge: rgba(255, 255, 255, 0.2); --soft: #d3cec4; }
 
 /* Details, left side, clear of the tools */
-#panel { position: fixed; z-index: 3; top: 84px; left: 20px; bottom: 226px; width: 440px; opacity: 0; transform: translateX(-36px); visibility: hidden; transition: transform 0.55s var(--ease), opacity 0.35s, visibility 0s 0.55s; }
+#panel { position: fixed; z-index: 3; top: 84px; left: 20px; bottom: calc(226px + var(--lanes)); width: 440px; opacity: 0; transform: translateX(-36px); visibility: hidden; transition: transform 0.55s var(--ease), opacity 0.35s, visibility 0s 0.55s; }
 #panel.open { opacity: 1; transform: none; visibility: visible; transition: transform 0.55s var(--ease), opacity 0.35s; }
 #panel-close, dialog form button { position: absolute; z-index: 3; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); font-size: 22px; line-height: 1; }
 #panel-close:hover, dialog form button:hover { background: rgba(255, 255, 255, 0.24); }
@@ -211,7 +274,7 @@ figcaption, .source { margin-top: 6px; color: var(--soft); font-size: 14px; }
 .source { margin-top: 18px; }
 .today { margin-top: 14px; }
 .chips, .links { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips button, .links a { padding: 6px 11px; border-radius: 4px; border: 1px solid var(--edge); text-align: left; text-decoration: none; font-size: 14px; transition: background 0.2s; }
+.chips button, .links a { padding: 6px 11px; border-radius: 4px; border: 1px solid var(--edge); color: var(--lamp); text-align: left; font-size: 14px; transition: background 0.2s; }
 .chips button:hover, .links a:hover { background: var(--emulsion); }
 .chips button[aria-pressed="true"] { border-color: var(--halation); }
 .reader { margin-top: 12px; max-height: 340px; overflow: auto; padding: 14px 16px; border-radius: 4px; background: rgba(0, 0, 0, 0.28); animation: rise 0.4s var(--ease); }
@@ -220,23 +283,23 @@ figcaption, .source { margin-top: 6px; color: var(--soft); font-size: 14px; }
 .row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row-when { color: var(--soft); font-size: 14px; text-align: right; flex: 0 1 auto; max-width: 48%; }
 .swatch { flex: none; width: 12px; height: 12px; border-radius: 2px; }
-.text-button { padding: 8px 0; text-decoration: underline; text-decoration-color: var(--halation); text-underline-offset: 4px; }
+.text-button { padding: 8px 0; }
 .wide-button { width: 100%; min-height: 46px; padding: 8px; border-radius: 4px; border: 1px solid var(--edge); border-bottom-color: var(--halation); transition: background 0.2s; }
 .wide-button:hover { background: var(--emulsion); }
 .ladder .now .row { background: var(--emulsion); box-shadow: inset 2px 0 var(--halation); }
-#notice { position: fixed; z-index: 6; left: 50%; bottom: 230px; transform: translateX(-50%); padding: 10px 18px; max-width: min(90vw, 480px); }
+#notice { position: fixed; z-index: 6; left: 50%; bottom: calc(230px + var(--lanes)); transform: translateX(-50%); padding: 10px 18px; max-width: min(90vw, 480px); }
 .fatal { position: fixed; inset: 40% 20px auto; text-align: center; }
-dialog { width: min(620px, calc(100vw - 32px)); max-height: none; padding: 0; overflow: hidden; color: var(--lamp); }
+dialog { width: 85vw; max-height: none; padding: 0; overflow: hidden; color: var(--lamp); }
 dialog .scroll { max-height: 84vh; padding: 30px; overflow: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: rgba(4, 4, 6, 0.35); }
 dialog p + p { margin-top: 12px; }
 dialog h3 { margin-top: 24px; }
 dialog li + li { margin-top: 8px; }
 
-#map .maplibregl-ctrl-bottom-right { bottom: 206px; right: 8px; }
+#map .maplibregl-ctrl-bottom-right { bottom: calc(206px + var(--lanes)); right: 8px; }
 #map .maplibregl-ctrl-attrib { font: 14px/1.5 var(--font); }
 #map .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(14, 15, 19, 0.88); color: var(--soft); max-width: min(560px, 84vw); border-radius: 6px; }
-#map .maplibregl-ctrl-attrib a { color: var(--soft); }
+#map .maplibregl-ctrl-attrib a { color: var(--sky); text-decoration: none; }
 #map .maplibregl-ctrl-attrib-button { filter: invert(0.85); background-color: transparent; }
 
 @media (max-width: 1000px) { #panel { width: 400px; } body:has(#panel.open) #fix { transform: translateX(414px); } }
@@ -261,15 +324,38 @@ dialog li + li { margin-top: 8px; }
   .side button { min-width: 40px; height: 44px; padding: 0 2px; font-size: 14px; }
   .side #play { margin-left: 2px; width: 42px; min-width: 42px; height: 42px; }
   .side [data-step="-1"], .side [data-step="1"], #speed { display: none; }
-  #year { width: 124px; font-size: 20px; }
+  #year { width: 124px; font-size: min(20px, calc(124px / (var(--chars, 1) * 0.7))); } /* a year in the millions still fits */
+  #year:focus { font-size: max(16px, min(20px, calc(124px / (var(--chars, 1) * 0.7)))); } /* iPhones zoom the page into any smaller field */
   #era { display: none; }
   #months { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; padding: 0 20px; -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
   #months button { flex: none; height: 40px; }
+  #saga { gap: 0; padding: 0 4px; }
+  #saga #saga-open { padding: 2px 4px; font-size: 14px; }
+  #saga-name { display: none; }
+  #saga-leave { width: 40px; padding: 0; }
+  #saga #saga-leave svg { display: block; }
+  #saga-leave span { display: none; }
+  #saga-back, #saga-next { width: 40px; }
+  #saga-step { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  #myths-menu { top: calc(64px + env(safe-area-inset-top)); right: 62px; width: min(320px, calc(100vw - 74px)); }
+  #myths-menu .scroll { max-height: 58vh; }
   #panel { inset: auto 8px 8px; width: auto; height: 57vh; z-index: 5; transform: translateY(40px); }
-  #map .maplibregl-ctrl-bottom-right { bottom: 176px; right: 0; }
-  #notice { bottom: 190px; width: 90vw; }
+  #map .maplibregl-ctrl-bottom-right { bottom: calc(176px + var(--lanes)); right: 0; }
+  #notice { bottom: calc(190px + var(--lanes)); width: 90vw; }
 }
 @media (prefers-reduced-transparency: reduce) { .glass { background: #0e0f13; backdrop-filter: none; } }
 @supports not (backdrop-filter: blur(1px)) { .glass { background: rgba(14, 15, 19, 0.94); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } #fix.moving { text-shadow: none; } #fix span::after { content: none; } }
-dialog .brand { padding-left: 3px; font: 400 42px/1.2 var(--brand); letter-spacing: 0.2em; margin-bottom: 14px; }
+dialog .brand { padding-left: 3px; font: 400 42px/1.2 var(--brand); letter-spacing: 0.2em; margin-bottom: 18px; }
+/* The logo stays put in the right half while the text scrolls on the left. */
+@media (min-width: 900px) {
+  dialog .scroll { padding: 40px calc(50% + 24px) 40px 44px; }
+  dialog .masthead img { position: absolute; top: 0; bottom: 0; left: 75%; width: min(50% - 72px, 84vh - 80px); height: auto; margin: auto 0; transform: translateX(-50%); }
+}
+/* With less room the text gets the full width and only the name sits beside the logo. */
+@media (max-width: 899px) {
+  dialog .masthead { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  dialog .masthead img { width: 50%; height: auto; margin: 12px 0 0; }
+  dialog .brand { margin: 12px 0 0; }
+}
+@media (max-width: 699px) { dialog { width: calc(100vw - 32px); } dialog .brand { font-size: 28px; } }

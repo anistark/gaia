@@ -1,0 +1,8 @@
+# Packages may not run code while they install unless they are allowed here. Gaia works without these two.
+# better-sqlite3 lets mapshaper read GeoPackage files, and msgpackr-extract only makes it faster.
+allowBuilds:
+  better-sqlite3: false
+  msgpackr-extract: false
+minimumReleaseAgeExclude:
+  - '@fontsource-variable/jetbrains-mono@6.0.2'
+  - mapshaper@0.8.40

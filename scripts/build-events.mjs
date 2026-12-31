@@ -1,6 +1,6 @@
 // Builds an index of notable events from Wikidata: title, date, place and type.
 // The descriptions are not stored. The app reads them from Wikipedia when needed.
-// Usage: npm run data:events
+// Usage: just events
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

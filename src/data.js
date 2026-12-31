@@ -1,5 +1,6 @@
 import { feature } from 'topojson-client';
-import { contains } from './places.js';
+import { contains } from './geo.js';
+import { pace, recorded } from './time.js';
 
 const ROOT = `${import.meta.env?.BASE_URL ?? './'}data/`;
 const getJson = (url) => fetch(url).then((r) => {
@@ -48,6 +49,7 @@ function loadFile(id) {
 const inData = (year) => Math.min(year, 2024);
 
 export async function bordersAt(year) {
+  if (!recorded(year)) return []; // nobody knows the borders of the future
   const y = inData(year);
   const list = await manifest;
   const i = list.findIndex((m) => y >= m.from && y <= m.to);
@@ -154,10 +156,11 @@ export const KINDS = {
 // Things that stay on the map for years, unlike a battle.
 export const lasting = (e) => e.k === 'monument' || e.k === 'learning' || e.k === 'person';
 
-export const autoWindow = (year) => (year < -500 ? 50 : year < 1500 ? 25 : year < 1800 ? 10 : 5);
+export const autoWindow = (year) => (!recorded(year) ? Math.max(50, 5 * pace(year)) : year < -500 ? 50 : year < 1500 ? 25 : year < 1800 ? 10 : 5);
 
 // Monuments stay once built, people show while they live, the rest shows near its date.
 export function isActive(e, year, span) {
+  if (!recorded(year)) return false;
   if (e.k === 'monument' || e.k === 'learning') return e.y <= year;
   if (e.k === 'person') return e.y <= year && year <= (e.e ?? e.y + 80);
   return Math.abs(e.y - year) <= span;

@@ -1,8 +1,10 @@
-// The look of the map. Three ideas hold it together:
+// The look of the map. Four ideas hold it together:
 // 1. States are tinted along the inside of their border, like a hand-coloured atlas, so the land stays visible.
 // 2. Borders are soft where the record is poor and turn sharp in recent centuries.
-// 3. Events burn bright in their own year and cool as time moves away from them.
+// 3. Myths are always striped, in one colour for each tradition, and real states never are.
+// 4. Events burn bright in their own year and cool as time moves away from them.
 import { KINDS } from './data.js';
+import { COLOURS } from './myths.js';
 
 export const FONT = 'JetBrains Mono Variable';
 // MapLibre reads weight and style from the first name only, so that one is a label and the real fonts follow.
@@ -26,6 +28,7 @@ export const PALETTE = [
 ];
 const LAMP = '#f2ece0';
 const INK = '#08080a';
+export const LOCKED = '#ff2436'; // two traditions claim this place, and nobody has settled it
 
 export const EMPTY = { type: 'FeatureCollection', features: [] };
 export const STATE_LAYERS = ['states', 'states-wash', 'states-band', 'states-casing', 'states-line', 'groups-line', 'names'];
@@ -36,6 +39,8 @@ const hovered = ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0];
 const picked = ['case', ['boolean', ['feature-state', 'picked'], false], 1, 0];
 const isState = ['==', ['get', 'group'], 0];
 const isGroup = ['==', ['get', 'group'], 1];
+// The name of a myth, with a small second line when its year is a guess.
+const mythName = ['format', ['get', 'name'], {}, ['case', ['get', 'guess'], '\nestimated', ''], { 'font-scale': 0.78 }];
 const byZoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
 const byArea = (...stops) => ['interpolate', ['linear'], ['get', 'area'], ...stops];
 
@@ -89,6 +94,13 @@ export const STYLE = {
     names: { type: 'geojson', data: EMPTY },
     peopleNames: { type: 'geojson', data: EMPTY },
     events: { type: 'geojson', data: EMPTY },
+    realms: { type: 'geojson', data: EMPTY },
+    realmNames: { type: 'geojson', data: EMPTY },
+    seats: { type: 'geojson', data: EMPTY },
+    route: { type: 'geojson', data: EMPTY },
+    myths: { type: 'geojson', data: EMPTY },
+    conflicts: { type: 'geojson', data: EMPTY },
+    locks: { type: 'geojson', data: EMPTY },
     spot: { type: 'geojson', data: EMPTY },
   },
   layers: [
@@ -136,6 +148,21 @@ export const STYLE = {
       layout: { 'text-field': ['downcase', ['get', 'name']], 'text-font': ITALIC, 'text-size': byZoom(1, 10, 5, 13), 'text-max-width': 9, 'text-padding': 8 },
       paint: { 'text-color': '#ddd5c4', 'text-halo-color': 'rgba(8,8,10,0.7)', 'text-halo-width': 1.2, 'text-opacity': ['*', 0.8, shown] },
     },
+    // Kingdoms of myth: stripes with a soft rim. The thin line only tells neighbours apart, and those lean their stripes the other way.
+    { id: 'realms', type: 'fill', source: 'realms', paint: { 'fill-pattern': ['concat', 'hatch-', ['get', 't'], ['get', 'lean']], 'fill-antialias': false, 'fill-opacity': ['*', shown, ['+', 0.42, ['*', 0.2, hovered]]] } },
+    { id: 'realms-rim', type: 'line', source: 'realms', paint: { 'line-color': ['get', 'colour'], 'line-opacity': ['*', 0.7, shown], 'line-width': byZoom(1, 2, 6, 9), 'line-blur': byZoom(1, 1.5, 6, 8) } },
+    { id: 'realms-casing', type: 'line', source: 'realms', layout: { 'line-join': 'round' }, paint: { 'line-color': INK, 'line-opacity': ['*', 0.6, shown], 'line-width': byZoom(1, 2.4, 6, 4.5) } },
+    { id: 'realms-line', type: 'line', source: 'realms', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'colour'], 'line-opacity': shown, 'line-width': byZoom(1, 0.8, 6, 1.6) } },
+    // Where a kingdom was ruled from.
+    { id: 'seats', type: 'circle', source: 'seats', paint: { 'circle-color': ['get', 'colour'], 'circle-stroke-color': INK, 'circle-stroke-width': 1.5, 'circle-opacity': shown, 'circle-stroke-opacity': shown, 'circle-radius': byZoom(1, 1.5, 6, 4) } },
+    // A place that two traditions claim: solid red over both, until a person settles it.
+    { id: 'conflicts', type: 'fill', source: 'conflicts', paint: { 'fill-color': LOCKED, 'fill-antialias': false, 'fill-opacity': ['*', shown, ['+', 0.34, ['*', 0.14, hovered]]] } },
+    { id: 'conflicts-rim', type: 'line', source: 'conflicts', paint: { 'line-color': LOCKED, 'line-opacity': shown, 'line-width': byZoom(1, 1.5, 6, 3) } },
+    // A journey told by a myth. Dashed, because only the stops are known.
+    { id: 'route-casing', type: 'line', source: 'route', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': INK, 'line-width': byZoom(1, 3.5, 6, 7), 'line-opacity': 0.55 } },
+    { id: 'route', type: 'line', source: 'route', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'colour'], 'line-width': byZoom(1, 1.6, 6, 3.4), 'line-dasharray': [2.2, 1.6] } },
+    { id: 'stops', type: 'circle', source: 'route', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': INK, 'circle-stroke-color': ['get', 'colour'], 'circle-stroke-width': 2, 'circle-radius': byZoom(1, 5, 5, 11) } },
+    { id: 'stop-numbers', type: 'symbol', source: 'route', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': ['step', ['zoom'], '', 2.6, ['get', 'nth']], 'text-font': CAPS, 'text-size': byZoom(2.6, 10, 5, 14), 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': LAMP } },
     // The heat around a dated event.
     {
       id: 'flare', type: 'circle', source: 'events', filter: ['>', ['get', 'heat'], 0],
@@ -154,6 +181,25 @@ export const STYLE = {
       },
       paint: { 'icon-opacity': ['get', 'ink'], 'text-opacity': ['get', 'ink'], 'text-color': LAMP, 'text-halo-color': 'rgba(8,8,10,0.85)', 'text-halo-width': 1.4 },
     },
+    // Myths at the same place sit side by side, and only the first shows its name.
+    {
+      id: 'myths', type: 'symbol', source: 'myths',
+      layout: {
+        'icon-image': ['get', 'icon'], 'icon-size': byZoom(1, 0.36, 6, 0.6), 'icon-allow-overlap': true, 'icon-padding': 0, 'symbol-sort-key': ['get', 'nth'],
+        'icon-offset': ['match', ['get', 'nth'], ...[[0, 0], [38, 0], [-38, 0], [0, -38], [38, -38], [-38, -38]].flatMap((o, i) => [i, ['literal', o]]), ['literal', [0, -76]]],
+        'text-field': ['step', ['zoom'], '', 2.6, ['case', ['==', ['get', 'nth'], 0], mythName, '']], 'text-font': ITALIC, 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10,
+      },
+      paint: { 'icon-opacity': shown, 'text-opacity': shown, 'text-color': ['get', 'colour'], 'text-halo-color': 'rgba(8,8,10,0.9)', 'text-halo-width': 1.6 },
+    },
+    {
+      id: 'locks', type: 'symbol', source: 'locks',
+      layout: {
+        'icon-image': 'lock', 'icon-size': byZoom(1, 0.42, 6, 0.6), 'icon-allow-overlap': true, 'icon-padding': 0,
+        'text-field': ['step', ['zoom'], '', 2.6, ['format', 'Needs review\n', {}, ['get', 'claims'], { 'text-color': LAMP }]], 'text-font': ITALIC, 'text-size': 13,
+        'text-offset': [1.5, -0.6], 'text-anchor': 'top-left', 'text-justify': 'left', 'text-max-width': 20, 'text-optional': true,
+      },
+      paint: { 'icon-opacity': shown, 'text-opacity': shown, 'text-color': '#ff8088', 'text-halo-color': 'rgba(8,8,10,0.95)', 'text-halo-width': 1.8 },
+    },
     { id: 'spot', type: 'symbol', source: 'spot', layout: { 'icon-image': 'reticle', 'icon-size': 0.5, 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
     // Spaced capitals: the larger the state, the wider its name is set.
     {
@@ -166,6 +212,12 @@ export const STYLE = {
         'text-line-height': 1.35, 'text-max-width': ['case', isGroup, 18, 9], 'text-padding': 5,
       },
       paint: { 'text-color': LAMP, 'text-halo-color': 'rgba(8,8,10,0.78)', 'text-halo-width': 1.5, 'text-halo-blur': 0.5, 'text-opacity': shown },
+    },
+    // Last, so it wins the room from the names of real states. Whoever ticks a myth came to see it.
+    {
+      id: 'realm-names', type: 'symbol', source: 'realmNames',
+      layout: { 'text-field': mythName, 'text-font': ITALIC, 'symbol-sort-key': ['get', 'order'], 'text-size': byZoom(1, 11, 6, 16), 'text-letter-spacing': 0.06, 'text-max-width': 9, 'text-offset': ['case', ['get', 'drawn'], ['literal', [0, 0]], ['literal', [0, -1.1]]], 'text-anchor': ['case', ['get', 'drawn'], 'center', 'bottom'], 'text-padding': 4 },
+      paint: { 'text-color': ['get', 'colour'], 'text-halo-color': 'rgba(8,8,10,0.9)', 'text-halo-width': 1.6, 'text-opacity': shown },
     },
   ],
 };
@@ -182,7 +234,17 @@ const SHAPES = {
   person: ['ring', ''],
 };
 
+// Myths are stars: a full one for a traditional date, a hollow one for an estimate.
+const STAR = 'M12 1.500l2.700 7.800 7.800 2.700-7.800 2.700L12 22.500l-2.700-7.800L1.500 12l7.800-2.700z';
+export const starOf = (s) => `${s.estimated ? 'guess' : 'star'}-${s.t.id}`;
+const starSvg = (c, hollow) => `<path d="${STAR}" fill="${hollow ? INK : c}" stroke="${INK}" stroke-width="4.600" stroke-linejoin="round" paint-order="stroke"/>${hollow ? `<path d="${STAR}" fill="none" stroke="${c}" stroke-width="1.900" stroke-linejoin="round"/>` : ''}`;
+
+const LOCK = `<circle cx="12" cy="12" r="10.500" fill="${LOCKED}" stroke="${INK}" stroke-width="1.500"/><path d="M9 11V8.800a3 3 0 0 1 6 0V11" fill="none" stroke="#fff" stroke-width="1.800"/><rect x="7.300" y="10.800" width="9.400" height="6.900" rx="1.200" fill="#fff"/><path d="M12 13.300v2" stroke="${LOCKED}" stroke-width="1.700" stroke-linecap="round"/>`;
+
 function drawShape(kind) {
+  if (kind === 'lock') return LOCK;
+  const star = /^(star|guess)-(.+)$/.exec(kind);
+  if (star) return starSvg(COLOURS[star[2]], star[1] === 'guess');
   const [style, d] = SHAPES[kind];
   const c = KINDS[kind].colour;
   if (style === 'line') return `<g fill="none" stroke-linecap="square"><path d="${d}" stroke="${INK}" stroke-width="6.500"/><path d="${d}" stroke="${c}" stroke-width="3.400"/></g>`;
@@ -194,6 +256,7 @@ export const iconSvg = (kind, size = 24) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-2 -2 28 28" aria-hidden="true">${drawShape(kind)}</svg>`;
 
 const RETICLE = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" fill="none" stroke-linecap="square"><g stroke="${INK}" stroke-width="5"><circle cx="32" cy="32" r="17"/><path d="M32 4v11M32 49v11M4 32h11M49 32h11"/></g><g stroke="${LAMP}" stroke-width="2"><circle cx="32" cy="32" r="17"/><path d="M32 4v11M32 49v11M4 32h11M49 32h11"/></g></svg>`;
+const hatch = (c, back) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path ${back ? 'transform="matrix(-1 0 0 1 24 0)" ' : ''}d="M-6 6L6-6M-6 30L30-6M18 30L30 18" stroke="${c}" stroke-width="4"/></svg>`;
 const STIPPLE = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="${LAMP}"><circle cx="6" cy="6" r="1.500"/><circle cx="18" cy="18" r="1.500"/></svg>`;
 
 function addSvg(map, name, svg, size) {
@@ -209,7 +272,11 @@ function addSvg(map, name, svg, size) {
 }
 
 export const addImages = (map) => Promise.all([
-  ...Object.keys(KINDS).map((k) => addSvg(map, k, iconSvg(k, 96), 96)),
+  ...Object.keys(SHAPES).map((k) => addSvg(map, k, iconSvg(k, 96), 96)),
   addSvg(map, 'reticle', RETICLE, 128),
   addSvg(map, 'stipple', STIPPLE, 24),
+  addSvg(map, 'lock', iconSvg('lock', 96), 96),
+  ...Object.entries(COLOURS).flatMap(([id, c]) => [
+    addSvg(map, `hatch-${id}`, hatch(c), 24), addSvg(map, `hatch-${id}-back`, hatch(c, true), 24), addSvg(map, `star-${id}`, iconSvg(`star-${id}`, 96), 96), addSvg(map, `guess-${id}`, iconSvg(`guess-${id}`, 96), 96),
+  ]),
 ]);

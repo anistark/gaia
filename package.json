@@ -4,13 +4,19 @@
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
+    "check:myths": "node scripts/check-myths.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "data:borders": "node --max-old-space-size=6000 scripts/build-borders.mjs",
     "data:events": "node scripts/build-events.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "data:shapes": "node scripts/build-shapes.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^6.0.2",
