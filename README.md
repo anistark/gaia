@@ -49,6 +49,7 @@ Then open the address it prints.
 - The places of myths come from tradition. Some of these beliefs are living religions today.
 - No old map shows a kingdom of myth. Each land is drawn from the words of a source. The card tells you which words, and which lines are a guess. It is a drawing, not a recorded border.
 - The satellite view shows the land as it is today.
+- Scripts and AI agents can read Gaia as plain text. Start at [llms.txt](https://anistark.github.io/gaia/llms.txt).
 - The live glass and water effects look best in Chrome and similar browsers.
 
 ## Credits

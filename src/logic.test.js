@@ -12,6 +12,7 @@ import { DISPUTED, turnAt } from './disputed.js';
 import { readFileSync } from 'node:fs';
 import { feature } from 'topojson-client';
 import { parseDate } from '../scripts/build-events.mjs';
+import { SITE, YEARS, agentPages } from '../scripts/agents.mjs';
 
 test('there is no year 0', () => {
   assert.equal(addYears(-1, 1), 1);
@@ -266,4 +267,24 @@ test('the disputed parts of Kashmir appear and change in the right years', () =>
   // Every part has its text, and starts in the year the text gives.
   for (const d of DISPUTED) assert.equal(Math.min(...all.filter((f) => f.properties.n === d.n).map((f) => f.properties.f)), d.since);
   assert.deepEqual([1946, 1947, 1948, 1963, 2024].map(turnAt), [-1, 0, 0, 3, 5]);
+});
+
+test('agents get every year and myth as plain text, with links that work', () => {
+  const pages = agentPages();
+  assert.ok(YEARS.every((y, i) => y !== 0 && (!i || y > YEARS[i - 1])));
+  assert.match(pages.get('text/1700ad.md'), /- Mughal Empire: /);
+  assert.match(pages.get('text/1960ad.md'), /- PoK .*Disputed\./);
+  for (const t of TRADITIONS) assert.ok(pages.get('llms.txt').includes(`\`${t.id}\``) && pages.get('text/myths.md').includes(`Id: \`${t.id}\``));
+  for (const [, file] of pages.get('llms.txt').matchAll(/`(text\/[^`]+)`/g)) assert.ok(pages.has(file), file);
+  for (const [file, text] of pages) {
+    assert.doesNotMatch(text, /undefined|NaN|null|\[object/, file);
+    for (const [, url] of text.matchAll(/\]\(([^)]+)\)/g)) {
+      if (url.startsWith(`${SITE}#`)) {
+        const to = parseRoute(url.slice(SITE.length));
+        assert.ok(to.year && to.view, `${file}: ${url}`);
+        if (to.picked?.type === 'myth') assert.ok(mythOf(to.picked.t, to.picked.id), url);
+      } else if (!url.includes('://')) assert.ok(pages.has(`text/${url}`), `${file}: ${url}`);
+      else if (url.startsWith(SITE) && !url.includes('/data/')) assert.ok(pages.has(url.slice(SITE.length)), url);
+    }
+  }
 });

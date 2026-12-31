@@ -64,6 +64,7 @@ svg { display: block; }
 .sheet { background: rgba(14, 15, 19, 0.92); border: 1px solid var(--edge); border-radius: 6px; }
 
 /* Title and search, top left */
+noscript { position: fixed; z-index: 9; inset: 40vh 24px auto; max-width: 62ch; margin: auto; }
 header { position: fixed; z-index: 5; top: 16px; left: 20px; display: flex; align-items: center; gap: 14px; pointer-events: none; }
 header > * { pointer-events: auto; }
 h1 { position: relative; margin-right: -4px; font: 400 48px/56px var(--brand); letter-spacing: 0.2em; }
