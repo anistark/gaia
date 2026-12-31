@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { KINDS, lasting } from './data.js';
-import { EMPTY, FONT, STYLE, addImages, starOf } from './mapstyle.js';
+import { EMPTY, FONT, STYLE, loadImages, starOf } from './mapstyle.js';
 import { modernCountries } from './places.js';
 import { mythWhen, oneOf } from './myths.js';
 import { conflictTitle } from './conflicts.js';
@@ -14,6 +14,26 @@ const canHover = matchMedia('(hover: hover)');
 export const FADE = () => (calm.matches ? 0 : 650);
 const QUIET = 0.65; // how far the other states step back when one is picked
 
+// The browser may drop the map's graphics at any time, for example when the graphics driver restarts, and give them back later.
+// MapLibre takes no changes in between, and then builds its layers again without the state of single shapes, such as how far they have faded in.
+// So the last job for each part of the map is kept here. It waits while the map is away, and runs again once it is back.
+function keepDrawn(map) {
+  const jobs = new Map();
+  const keep = (part, job) => {
+    jobs.set(part, job);
+    if (keep.live) job();
+  };
+  keep.live = false;
+  map.on('webglcontextlost', () => {
+    keep.live = false;
+  });
+  map.on('style.load', () => {
+    keep.live = true;
+    for (const job of jobs.values()) job();
+  });
+  return keep;
+}
+
 // Fades single shapes in and out. Shapes that do not change stay perfectly still.
 class Fader {
   constructor(map, sources) {
@@ -24,6 +44,19 @@ class Fader {
     this.waiting = null;
     this.busy = false;
     this.stale = false; // true while the map still holds shapes that have faded out
+    this.round = 0; // goes up when the map loses its graphics, so that work from before stops
+    map.on('webglcontextlost', () => this.reset());
+  }
+
+  // Forgets every shape, because the map has too.
+  reset() {
+    cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.items.clear();
+    this.waiting = null;
+    this.busy = false;
+    this.stale = false;
+    this.round++;
   }
 
   has(id) {
@@ -61,7 +94,9 @@ class Fader {
 
   send(sources) {
     this.busy = true;
+    const { round } = this;
     this.load(sources, [...this.items.values()]).then(() => {
+      if (round !== this.round) return;
       this.busy = false;
       this.run();
       if (this.waiting) {
@@ -76,6 +111,7 @@ class Fader {
   async load(sources, items) {
     const frame = () => new Promise((r) => requestAnimationFrame(r));
     const until = performance.now() + 4000;
+    const { round } = this;
     await Promise.race([
       Promise.all(sources.map((s) => this.map.getSource(s.id).setData({ type: 'FeatureCollection', features: items.map((i) => s.make(i.f, !i.goal)) }))).catch(() => {}),
       new Promise((r) => setTimeout(r, 4000)),
@@ -83,7 +119,7 @@ class Fader {
     // The tiles only start to reload on the frame after the data has arrived.
     await frame();
     do await frame();
-    while (performance.now() < until && !sources.every((s) => this.map.isSourceLoaded(s.id)));
+    while (round === this.round && performance.now() < until && !sources.every((s) => this.map.isSourceLoaded(s.id)));
   }
 
   run() {
@@ -136,6 +172,7 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
     container: 'map', style: STYLE, center: [view.lng, view.lat], zoom: view.zoom, minZoom: 0.6, maxZoom: 13.5, maxPitch: 75,
     attributionControl: false, fadeDuration: 350, canvasContextAttributes: { antialias: true },
   });
+  const keep = keepDrawn(map);
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
   const foldCredits = () => map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
   map.once('sourcedata', foldCredits);
@@ -149,7 +186,8 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
     }
   });
   await new Promise((r) => (map.isStyleLoaded() ? r() : map.once('style.load', r)));
-  await addImages(map);
+  const images = await loadImages();
+  keep('images', () => images.forEach(([name, img]) => map.hasImage(name) || map.addImage(name, img, { pixelRatio: 2 })));
 
   const states = new Fader(map, [{ id: 'states', make: asIs }, { id: 'tints', make: asIs }, { id: 'names', make: asName, text: true }]);
   const peoples = new Fader(map, [{ id: 'peoples', make: asIs }, { id: 'peopleNames', make: asName, text: true }]);
@@ -160,7 +198,12 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
   const tip = document.getElementById('tip');
   let hover = null;
 
+  map.on('webglcontextlost', () => {
+    hover = null;
+  });
+
   const at = (point) => {
+    if (!keep.live) return null;
     const near = [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]];
     const asMyth = (f, more) => ({ myth: { t: f.properties.t, id: f.properties.key }, name: f.properties.tip, ...more });
     const clash = (box, layer) => {
@@ -219,6 +262,9 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
     onMove({ lng: c.lng, lat: c.lat, zoom: map.getZoom() });
   });
 
+  const setData = (id, data) => keep(id, () => map.getSource(id).setData(data));
+  const setTerrain = (on) => keep('terrain', () => map.setTerrain(on ? { source: 'terrain', exaggeration: 1.5 } : null));
+
   drawSpace(map);
   let pickedId = null;
   let padding = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -237,20 +283,22 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
 
   return {
     map,
-    setBorders: (list) => states.set(list),
-    setPeoples: (list) => peoples.set(list),
+    setBorders: (list) => keep('states', () => states.set(list)),
+    setPeoples: (list) => keep('peoples', () => peoples.set(list)),
     setPicked(id, name) {
       states.setFocus(id === undefined || id === null ? null : name);
-      if (pickedId !== null) map.setFeatureState({ source: 'states', id: pickedId }, { picked: false });
-      pickedId = id ?? null;
-      if (pickedId !== null) map.setFeatureState({ source: 'states', id: pickedId }, { picked: true });
+      keep('picked', () => {
+        if (pickedId !== null) map.setFeatureState({ source: 'states', id: pickedId }, { picked: false });
+        pickedId = id ?? null;
+        if (pickedId !== null) map.setFeatureState({ source: 'states', id: pickedId }, { picked: true });
+      });
     },
     setSpot(lng, lat) {
-      map.getSource('spot').setData(lng === undefined ? EMPTY : { type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} });
+      setData('spot', lng === undefined ? EMPTY : { type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} });
     },
     // Heat is 1 in the event's own year and 0 at the edge of the time window.
     setEvents(list, month, year, span) {
-      map.getSource('events').setData({
+      setData('events', {
         type: 'FeatureCollection',
         features: list.map((e) => {
           const stays = lasting(e);
@@ -277,39 +325,42 @@ export async function createGlobe({ view, onPick, onMove, onTravel, onProblem })
         return { type: 'Feature', id: s.n, geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { ...mythProps(s), icon: starOf(s), nth: near.get(key) } };
       });
       // The key makes a star that moves over for another one count as a new shape.
-      myths.set(spots.map((f) => ({ ...f, id: f.id * 10 + Math.min(9, f.properties.nth) })));
+      const stars = spots.map((f) => ({ ...f, id: f.id * 10 + Math.min(9, f.properties.nth) }));
+      keep('myths', () => myths.set(stars));
       // Smaller kingdoms lie on top of larger ones, so each can be picked.
       const size = (s) => s.area ?? Math.PI * s.km ** 2;
-      realms.set(list.filter((s) => s.km).sort((a, b) => size(b) - size(a)).map((s) => ({ type: 'Feature', id: s.n, geometry: s.shape ?? circle(s.lng, s.lat, s.km), properties: { ...mythProps(s), lean: s.n % 2 ? '' : '-back', x: s.middle?.[0] ?? s.lng, y: s.middle?.[1] ?? s.lat, drawn: Boolean(s.shape), order: s.n, seat: s.shape && s.kind === 'Kingdom' ? [s.lng, s.lat] : null } })));
+      const lands = list.filter((s) => s.km).sort((a, b) => size(b) - size(a)).map((s) => ({ type: 'Feature', id: s.n, geometry: s.shape ?? circle(s.lng, s.lat, s.km), properties: { ...mythProps(s), lean: s.n % 2 ? '' : '-back', x: s.middle?.[0] ?? s.lng, y: s.middle?.[1] ?? s.lat, drawn: Boolean(s.shape), order: s.n, seat: s.shape && s.kind === 'Kingdom' ? [s.lng, s.lat] : null } }));
+      keep('realms', () => realms.set(lands));
     },
     // The stops of a journey, joined in order. null takes it off the map.
     setRoute(saga) {
       const point = (s) => [s.lng, s.lat];
-      map.getSource('route').setData(saga ? { type: 'FeatureCollection', features: [
+      setData('route', saga ? { type: 'FeatureCollection', features: [
         { type: 'Feature', geometry: { type: 'LineString', coordinates: saga.steps.map(point) }, properties: { colour: saga.t.colour } },
         ...saga.steps.map((s, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: point(s) }, properties: { colour: saga.t.colour, nth: String(i + 1) } })),
       ] } : EMPTY);
     },
     setConflicts(list) {
-      conflicts.set(list.map((c) => ({
+      const circles = list.map((c) => ({
         type: 'Feature', id: c.n, geometry: circle(c.lng, c.lat, c.km),
         properties: { key: c.id, tip: `${conflictTitle(c)}. Needs review`, claims: c.sides.map((s) => `${s.list[0].name} (${s.t.name})`).join('\n'), x: c.lng, y: c.lat + c.km / 111.2 },
-      })));
+      }));
+      keep('conflicts', () => conflicts.set(circles));
     },
     show(layers, visible) {
-      for (const id of layers) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+      for (const id of layers) keep(`show ${id}`, () => map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none'));
     },
     async showModern(visible) {
-      if (visible) map.getSource('modern').setData(await modernCountries());
-      map.setLayoutProperty('modern', 'visibility', visible ? 'visible' : 'none');
+      if (visible) setData('modern', await modernCountries());
+      keep('show modern', () => map.setLayoutProperty('modern', 'visibility', visible ? 'visible' : 'none'));
     },
     setTilt(on) {
-      map.setTerrain(on ? { source: 'terrain', exaggeration: 1.5 } : null);
+      setTerrain(on);
       map.easeTo({ pitch: on ? 60 : 0, bearing: on ? map.getBearing() : 0, zoom: on ? Math.max(map.getZoom(), 6.5) : map.getZoom(), duration: calm.matches ? 0 : 1600 });
     },
     // Backs out until the whole globe fits the free space, facing the same side of the Earth.
     showWhole() {
-      map.setTerrain(null);
+      setTerrain(false);
       const box = map.getContainer();
       const c = map.getCenter();
       const lat = Math.max(-35, Math.min(35, c.lat));
