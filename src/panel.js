@@ -18,7 +18,15 @@ let turn = 0;
 export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradition, onSaga, onStep, onConflict, onReview }) {
   document.getElementById('panel-close').addEventListener('click', onClose);
 
+  let dispute = null; // the open card of a disputed area: its spot and its current turning point
+
+  // Keep the current turning point in sight, unless the reader has scrolled on to the article.
+  const readOn = () => !(body.querySelector('.steps')?.getBoundingClientRect().bottom > body.getBoundingClientRect().top + 60);
+  const follow = (now) => body.querySelector('.steps')?.children[now]?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+
   function open(...nodes) {
+    dispute = null;
+    body.classList.remove('still');
     body.replaceChildren(...nodes.flat().filter(Boolean));
     body.scrollTop = 0;
     panel.classList.add('open');
@@ -209,6 +217,10 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
     showState(p, year, active, geometry, spot, myths, disputedArea) {
       const inside = active.filter((e) => contains(geometry, e.x, e.l));
       const article = el('div', {});
+      const before = dispute;
+      const scrolled = body.scrollTop;
+      const reading = readOn();
+      const pressed = Boolean(document.activeElement?.closest('#panel .steps'));
       open(
         el('p', { class: 'kicker' }, p.disputed ? 'Disputed area' : p.group ? 'Empire or alliance' : 'State', p.partOf && el('span', {}, `, part of ${p.partOf}`)),
         el('h2', {}, p.name),
@@ -223,7 +235,19 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
         spot && spotHistory(spot.lng, spot.lat, year),
         elsewhere(p.name, p.wiki),
       );
-      fillArticle(article, p.wiki, year);
+      const filled = fillArticle(article, p.wiki, year);
+      if (!p.disputed) return;
+      dispute = { at: `${spot.lng},${spot.lat}`, now: turnAt(year) };
+      if (before?.at !== dispute.at) return;
+      // Only the year is new, so the card stays where the reader had it.
+      body.classList.add('still');
+      body.scrollTop = scrolled;
+      if (pressed) body.querySelector('.steps .now button')?.focus({ preventScroll: true });
+      if (reading) {
+        // Until the article is back the card may be too short to hold the place.
+        const [mine, held] = [turn, body.scrollTop];
+        filled.then(() => { if (mine === turn && body.scrollTop === held) body.scrollTop = scrolled; }, () => {});
+      } else if (before.now !== dispute.now) follow(dispute.now);
     },
 
     // `culture` resolves to the people mapped at this spot, if any.
@@ -306,9 +330,7 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
         if (i === now) li.firstChild.setAttribute('aria-current', 'step');
         else li.firstChild.removeAttribute('aria-current');
       });
-      // Keep it in sight, unless the reader has scrolled on to the article.
-      const steps = body.querySelector('.steps');
-      if (steps && steps.getBoundingClientRect().bottom > body.getBoundingClientRect().top + 60) steps.children[now]?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+      if (!readOn()) follow(now);
     },
 
     // Both accounts side by side, and the form a person settles them with. Nothing here decides by itself.
