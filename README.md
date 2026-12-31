@@ -4,6 +4,8 @@
 
 A globe you can move through time. Pick any year from 10,000 BC to today, click anywhere, and read who lived there and what life was like. Add myths, and the timeline stretches as far as they go.
 
+**[Open Gaia](https://anistark.github.io/gaia/)**
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 26 or newer, [pnpm](https://pnpm.io/installation), [just](https://just.systems), and an internet connection while the app runs.
