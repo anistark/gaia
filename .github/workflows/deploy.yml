@@ -1,9 +1,11 @@
 # Tests, builds and publishes the site to GitHub Pages.
-# It only runs when started by hand, from the Actions tab or with `gh workflow run deploy.yml`.
+# It runs on every push to main. You can also start it by hand, from the Actions tab or with `gh workflow run deploy.yml`.
 # Pages has to be on first: Settings, Pages, Source: GitHub Actions.
 name: Deploy to GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

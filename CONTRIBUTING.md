@@ -88,7 +88,7 @@ just events
 
 ## Deploy
 
-`.github/workflows/deploy.yml` tests, builds and publishes the site to GitHub Pages. It never runs on its own. Maintainers turn on Pages once (Settings, Pages, Source: GitHub Actions), then start it from the Actions tab.
+`.github/workflows/deploy.yml` tests, builds and publishes the site to GitHub Pages. It runs on every push to `main`, so anything merged there goes live once the tests and the build pass. Maintainers can also start it by hand from the Actions tab. In a fork, turn on Pages first (Settings, Pages, Source: GitHub Actions).
 
 ## Licence
 
