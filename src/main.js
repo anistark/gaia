@@ -16,7 +16,7 @@ import { download, slug, takePicture } from './picture.js';
 import { liquidGlass } from './glass.js';
 import { addBrand } from './brand.js';
 import { formatRoute, parseRoute } from './route.js';
-import { TRADITIONS, manyOf, mythActive, mythOf, mythRange, mythWhen, oneOf, sagaOf, stepAt, traditionOf } from './myths.js';
+import { TRADITIONS, isAhead, manyOf, mythActive, mythOf, mythRange, mythWhen, oneOf, sagaOf, stepAt, traditionOf } from './myths.js';
 import { createMythLayer } from './mythlayer.js';
 import { conflictActive, conflictOf, conflictsWith, lockedConflicts, outvoted, reviewOf, saveReview } from './conflicts.js';
 
@@ -383,7 +383,7 @@ function openMyth(s, move = true) {
     state.myths.add(s.t.id);
     mythsChanged();
   }
-  if (!mythActive(s, state.year)) timeline.go(s.from);
+  if (!mythActive(s, state.year) && !isAhead(s)) timeline.go(s.from);
   if (move && s.place) globe.flyTo(s.lng, s.lat, Math.max(state.view.zoom, s.km ? 5 : 4.6));
   if (innerWidth < 700) closeMenus();
   refreshPanel();

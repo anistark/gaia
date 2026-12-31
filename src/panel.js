@@ -335,17 +335,17 @@ export function createPanel({ onClose, onEvent, onState, onYear, onMyth, onTradi
       storyArticle(article, s);
     },
 
-    // Older than any map, or still to come. Only myths reach this far.
+    // Older than any map. Only myths reach this far.
     showBeyond(year, myths) {
       const article = el('div', {});
       open(
-        el('p', { class: 'kicker' }, year > 0 ? 'Still to come' : 'Before recorded history'),
+        el('p', { class: 'kicker' }, 'Before recorded history'),
         el('h2', {}, formatYear(year)),
-        el('p', { class: 'quiet' }, year > 0 ? 'Nobody knows the borders or events of this year, so the globe shows only myths.' : 'No map or dated event is this old, so the globe shows only myths. The land looks as it does today.'),
+        el('p', { class: 'quiet' }, 'No map or dated event is this old, so the globe shows only myths. The land looks as it does today.'),
         mythsNow(myths, 'at this time'),
-        el('section', {}, el('h3', {}, year > 0 ? 'What science expects' : 'What science knows'), article),
+        el('section', {}, el('h3', {}, 'What science knows'), article),
       );
-      fillArticle(article, year > 0 ? 'Timeline of the far future' : year < -3300000 ? 'Pliocene' : 'Paleolithic', undefined, { sections: 'none' });
+      fillArticle(article, year < -3300000 ? 'Pliocene' : 'Paleolithic', undefined, { sections: 'none' });
     },
 
     showWorld(year, borders, active, myths) {

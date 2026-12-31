@@ -298,7 +298,7 @@ const LIST = [
     ['Fourth Sun', 'Ended by flood', [398, 1074, '~Counted back from the length of each sun on the Aztec sun stone'], 'Five Suns', [
       ['Chalchiuhtlicue', 'Chalchiuhtlicue', 'Teotihuacan', 19.692, -98.844],
     ]],
-    ['Fifth Sun', 'The present world', [1074, 2026, '~Counted back from the length of each sun on the Aztec sun stone'], 'Five Suns', [
+    ['Fifth Sun', 'The present world', [1074, LAST, '~Counted back from the length of each sun on the Aztec sun stone'], 'Five Suns', [
       ['Birth of the sun', 'Tonatiuh', 'Teotihuacan', 19.692, -98.844],
       ['Huitzilopochtli', 'Huītzilōpōchtli', [1325, 1521, '~Placed in the time of the Aztec capital'], 'Templo Mayor', 19.435, -99.131],
       ['The lost homeland', 'Aztlán', [1064, 1065, 'Aztec tradition, matched to our calendar']],
@@ -357,9 +357,11 @@ export const kindsIn = (list) => [list.some((s) => !s.t.anime) && 'myths', list.
 export const traditionOf = (id) => TRADITIONS.find((t) => t.id === id) ?? null;
 export const mythOf = (tradition, id) => traditionOf(tradition)?.all.find((s) => s.id === id) ?? null;
 
-// The timeline stretches to hold every ticked myth, however old or far ahead it is. See rangeFor in time.js.
+// The timeline stretches back to hold every ticked myth, however old it is. See rangeFor in time.js.
 export const mythRange = (ids) => rangeFor(TRADITIONS.filter((t) => ids.has(t.id)).flatMap((t) => [...t.all, ...t.ages]));
 // A story shows a little before and after its years. A kingdom keeps to them, so that its map changes on the right one.
+// A myth that is still to come has a card but no place on the timeline, which ends in the present.
+export const isAhead = (s) => s.from > LAST;
 export const mythActive = (s, year, span = 0) => (s.km && s.from < s.to ? year >= s.from && year <= s.until : year >= s.from - span && year <= s.to + span);
 // Every kingdom that was ruled from the same seat, in order.
 export const lineOf = (s) => (s.km ? s.t.realms.filter((o) => o.at === s.at).sort((a, b) => a.from - b.from || a.to - b.to) : []);
@@ -370,7 +372,7 @@ export const stepAt = (saga, year) => saga.steps.findLastIndex((s) => s.year <= 
 
 export function mythWhen({ from, to, estimated }) {
   const about = estimated ? 'about ' : '';
-  if (from > LAST) return `still to come, ${about}${from === to ? `in ${formatYear(from)}` : `${formatYear(from)} to ${formatYear(to)}`}`;
+  if (isAhead({ from })) return `still to come, ${about}${from === to ? `in ${formatYear(from)}` : `${formatYear(from)} to ${formatYear(to)}`}`;
   if (from === to) return about + formatYear(from);
   return `${about}${formatYear(from)} to ${to === LAST ? 'today' : formatYear(to)}`;
 }

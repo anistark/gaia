@@ -80,13 +80,14 @@
         <button type="button" data-step="1" aria-label="Forward 1 year">+1</button>
         <button type="button" data-step="10" aria-label="Forward 10 years">+10</button>
         <button type="button" data-step="100" aria-label="Forward 100 years">+100</button>
+        <button id="now" type="button" aria-label="Go to the present year" title="Go to the present year"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500"/><circle class="ring" cx="10.600" cy="13.200" r="5.600"/><circle class="core" cx="10.600" cy="13.200" r="1.900"/></svg></button>
         <select id="speed" aria-label="Playback speed">
           <option value="1">1 y/s</option><option value="5">5 y/s</option><option value="20" selected>20 y/s</option><option value="50">50 y/s</option><option value="100">100 y/s</option>
         </select>
       </div>
     </div>
     <canvas id="lanes" aria-hidden="true" hidden></canvas>
-    <div id="track" role="slider" tabindex="0" aria-label="Year" aria-valuemin="-10000" aria-valuemax="2026"><canvas id="ticks"></canvas></div>
+    <div id="track" role="slider" tabindex="0" aria-label="Year" aria-valuemin="-10000"><canvas id="ticks"></canvas></div>
     <div id="months" role="group" aria-label="Month"></div>
     <div id="saga" role="group" aria-label="Story" hidden>
       <button id="saga-back" type="button" aria-label="Previous turning point"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 5.500L8 12l6.500 6.500"/></svg></button>
@@ -110,10 +111,10 @@
     <p>Pick a year, then click anywhere. The article text comes live from Wikipedia. Borders come from open research data.</p>
     <p>Old borders are estimates, and the further back you go the rougher they get. An empty area means no state is on record. It does not mean nobody lived there. The satellite view shows the land as it looks today.</p>
     <h3>Shortcuts</h3>
-    <p>Left and right arrows move one year. Hold Shift for ten. Page Up and Page Down move a hundred. Outside recorded history the steps grow. Press / to search. Drag with the right mouse button to tilt.</p>
+    <p>Left and right arrows move one year. Hold Shift for ten. Page Up and Page Down move a hundred. Before recorded history the steps grow. The small rings next to +100 take you to the present year. Press / to search. Drag with the right mouse button to tilt.</p>
     <h3>Myths</h3>
     <p>The star button lays myths over real history. Stripes always mean myth or anime, and each one has its own colour. Real states are never striped.</p>
-    <p>Many myths have a date in their own tradition, and the card names the source. Where nobody recorded one, the year is our guess. It says "estimated" and its star is hollow. When a ticked myth is older than 10,000 BC or still to come, the timeline stretches to reach it. The dashed parts of the line lie outside recorded history, and only myths show there. The places come from tradition and are not history. Some of these beliefs are living religions today.</p>
+    <p>Many myths have a date in their own tradition, and the card names the source. Where nobody recorded one, the year is our guess. It says "estimated" and its star is hollow. When a ticked myth is older than 10,000 BC, the timeline stretches back to reach it. The dashed part of the line lies before recorded history, and only myths show there. The line always ends in the present year. A myth that is still to come has a card, but no place on the line. The places come from tradition and are not history. Some of these beliefs are living religions today.</p>
     <p>The kingdoms of myth have no old maps. Each land is drawn from the words of a source, along today's rivers and coasts. The card names the source and says which lines are a guess. A dot marks the seat of its king.</p>
     <p>Pick a story, such as the Mahabharata, to zoom the timeline in on its years and watch kingdoms grow, split and fall. Whole timeline brings you back.</p>
     <p>When two ticked traditions tell of the same place in the same years, it turns red with a lock. It stays that way until a person has read both accounts and settled it.</p>

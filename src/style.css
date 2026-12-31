@@ -156,6 +156,12 @@ option { background: var(--gate); }
 .side select:hover { color: var(--lamp); }
 .side #play { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; margin-left: 6px; border: 1px solid var(--edge); border-radius: 50%; color: var(--lamp); }
 #play:hover { border-color: var(--lamp); }
+.side #now { display: grid; place-items: center; min-width: 40px; }
+#now svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* The rings of the logo, with a core lit like the pin. */
+#now .ring { stroke: #5fb8ff; }
+#now .core { fill: #ff7a45; stroke: none; filter: drop-shadow(0 0 2.5px #ff7a45); }
+#now[aria-disabled="true"] { opacity: 0.35; }
 #play::before { content: ""; border: solid transparent; border-width: 7px 0 7px 12px; border-left-color: currentColor; margin-left: 4px; }
 #play[aria-pressed="true"] { border-color: var(--halation); }
 #play[aria-pressed="true"]::before { width: 12px; height: 14px; border: solid currentColor; border-width: 0 4px; margin: 0; }
@@ -327,11 +333,11 @@ dialog li + li { margin-top: 8px; }
   #time { padding-top: 34px; }
   .deck { min-width: 0; width: 100%; gap: 4px; padding: 0 6px; }
   .side { gap: 0; }
-  .side button { min-width: 40px; height: 44px; padding: 0 2px; font-size: 14px; }
+  .side button, .side #now { min-width: 36px; height: 44px; padding: 0 2px; font-size: 14px; }
   .side #play { margin-left: 2px; width: 42px; min-width: 42px; height: 42px; }
   .side [data-step="-1"], .side [data-step="1"], #speed { display: none; }
-  #year { width: 124px; font-size: min(20px, calc(124px / (var(--chars, 1) * 0.7))); } /* a year in the millions still fits */
-  #year:focus { font-size: max(16px, min(20px, calc(124px / (var(--chars, 1) * 0.7)))); } /* iPhones zoom the page into any smaller field */
+  #year { width: 112px; font-size: min(20px, calc(112px / (var(--chars, 1) * 0.7))); } /* a year in the millions still fits */
+  #year:focus { font-size: max(16px, min(20px, calc(112px / (var(--chars, 1) * 0.7)))); } /* iPhones zoom the page into any smaller field */
   #era { display: none; }
   #months { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; padding: 0 20px; -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
   #months button { flex: none; height: 40px; }

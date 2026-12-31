@@ -1,6 +1,6 @@
 import { feature } from 'topojson-client';
 import { contains } from './geo.js';
-import { pace, recorded } from './time.js';
+import { LAST, pace, recorded } from './time.js';
 
 const ROOT = `${import.meta.env?.BASE_URL ?? './'}data/`;
 const getJson = (url) => fetch(url).then((r) => {
@@ -25,7 +25,7 @@ export function hash(text) {
 // ---- States, from Cliopatria ----
 const manifest = getJson(`${ROOT}borders/manifest.json`);
 export const states = getJson(`${ROOT}borders/states.json`);
-export const events = getJson(`${ROOT}events.json`);
+export const events = getJson(`${ROOT}events.json`).then((list) => list.filter((e) => e.y <= LAST)); // some sites have an opening planned
 const files = new Map();
 
 function loadFile(id) {
@@ -49,7 +49,7 @@ function loadFile(id) {
 const inData = (year) => Math.min(year, 2024);
 
 export async function bordersAt(year) {
-  if (!recorded(year)) return []; // nobody knows the borders of the future
+  if (!recorded(year)) return []; // no map is that old
   const y = inData(year);
   const list = await manifest;
   const i = list.findIndex((m) => y >= m.from && y <= m.to);

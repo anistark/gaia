@@ -1,6 +1,6 @@
 // The checklist of traditions, and the striped bands above the timeline that show when their myths happen.
 import { el } from './dom.js';
-import { MYTHS, TRADITIONS, kindsIn, manyOf, mythActive, mythWhen, oneOf } from './myths.js';
+import { MYTHS, TRADITIONS, isAhead, kindsIn, manyOf, mythActive, mythWhen, oneOf } from './myths.js';
 import { conflictTitle, lockedConflicts } from './conflicts.js';
 import { LOCKED, iconSvg } from './mapstyle.js';
 
@@ -50,7 +50,7 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
 
   // The years in which a ticked myth begins, for the two jump buttons.
   const jump = (way) => {
-    const years = [...new Set(chosen().flatMap((t) => t.all.map((s) => s.from)))].sort((a, b) => a - b);
+    const years = [...new Set(chosen().flatMap((t) => t.all.filter((s) => !isAhead(s)).map((s) => s.from)))].sort((a, b) => a - b);
     const to = way < 0 ? years.findLast((y) => y < year) : years.find((y) => y > year);
     if (to !== undefined) onYear(to);
   };
@@ -108,7 +108,7 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
       }
       g.fillStyle = t.colour;
       for (const s of t.all) {
-        if (s.age && s.from === s.age.from && s.to === s.age.to) continue;
+        if (isAhead(s) || (s.age && s.from === s.age.from && s.to === s.age.to)) continue;
         g.globalAlpha = s.estimated ? 0.6 : 1;
         g.fillRect(timeline.toX(s.from) - 1, y - 1, 2, h + 2);
       }
@@ -134,7 +134,7 @@ export function createMythLayer({ ticked, timeline, onTick, onTickAll, onStories
     if (conflict) return { conflict };
     const t = chosen()[Math.floor((e.clientY - box.top) / rowHeight())];
     if (!t) return null;
-    const near = t.all.map((s) => ({ s, d: Math.abs(timeline.toX(s.from) - x) })).sort((a, b) => a.d - b.d)[0];
+    const near = t.all.filter((s) => !isAhead(s)).map((s) => ({ s, d: Math.abs(timeline.toX(s.from) - x) })).sort((a, b) => a.d - b.d)[0];
     const age = t.ages.find((a) => x >= timeline.toX(a.from) && x <= timeline.toX(a.to));
     if (near && near.d <= (age ? REACH / 2 : REACH)) return { t, s: near.s, name: near.s.name, when: near.s };
     return age ? { t, age, name: age.title, when: age, x } : null;

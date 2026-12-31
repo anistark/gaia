@@ -1,68 +1,63 @@
 // Years are plain integers. Negative means BC, and there is no year 0.
-// FIRST and LAST are the ends of recorded history, where the maps and events are.
+// FIRST and LAST are the ends of recorded history, where the maps and events are. LAST is always the present year.
 export const FIRST = -10000;
-export const LAST = 2026;
+export const LAST = new Date().getFullYear();
 export const recorded = (year) => year >= FIRST && year <= LAST;
 
-// The timeline can reach further than that when a ticked myth does. `past` and `future` are the shares of its width given to
-// the time before and after recorded history. Both are 0 until a myth needs them.
+// The timeline can reach further back than that when a ticked myth does. `past` is the share of its width given to the time
+// before recorded history. It is 0 until a myth needs it. Nothing reaches past the present.
 // `view` zooms in on the years of one story, where every year is equally wide.
-export const range = { first: FIRST, last: LAST, past: 0, future: 0, view: null };
+export const range = { first: FIRST, last: LAST, past: 0, view: null };
 
 // Out there the scale is logarithmic, so a thousand years and a million years both fit.
 const DEEP = 10000; // years before FIRST where the scale starts to bend
-const FAR = 100; // years after LAST
 const share = (years, bend) => (years ? Math.max(0.06, Math.min(0.2, 0.07 * Math.log10(1 + years / bend))) : 0);
 const outward = (year) => {
   const unit = 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(year))) - 1);
   return Math.sign(year) * Math.ceil(Math.abs(year) / unit) * unit;
 };
 
-// The range that holds every one of these { from, to } spans, rounded outward to a tidy year.
+// The range that goes back far enough for every one of these { from } spans, rounded outward to a tidy year.
 export function rangeFor(spans) {
   const from = spans.reduce((y, s) => Math.min(y, s.from), FIRST);
-  const to = spans.reduce((y, s) => Math.max(y, s.to), LAST);
   const first = from < FIRST ? outward(from) : FIRST;
-  const last = to > LAST ? outward(to) : LAST;
-  return { first, last, past: share(FIRST - first, DEEP), future: share(last - LAST, FAR), view: null };
+  return { first, last: LAST, past: share(FIRST - first, DEEP), view: null };
 }
 
 export const inView = (year) => !range.view || (year >= range.view.from && year <= range.view.to);
 
 // How many years one step is worth. It is 1 in recorded history and grows with the distance from it.
 export function pace(year) {
-  const away = Math.max(FIRST - year, year - LAST, 1);
+  const away = Math.max(FIRST - year, 1);
   return 10 ** Math.max(0, Math.floor(Math.log10(away)) - 2);
 }
 
 // Recent centuries get more room on the timeline because more is recorded.
 const STOPS = [
-  [-10000, 0], [-3400, 0.08], [-1000, 0.22], [1, 0.38], [1000, 0.56], [1500, 0.7], [1800, 0.84], [2026, 1],
+  [-10000, 0], [-3400, 0.08], [-1000, 0.22], [1, 0.38], [1000, 0.56], [1500, 0.7], [1800, 0.84], [LAST, 1],
 ];
 
 export const ERAS = [
   [-Infinity, 'Before the Stone Age'], [-3300000, 'Stone Age'], [-3300, 'Bronze Age'], [-1200, 'Iron Age'], [-500, 'Classical Antiquity'],
-  [500, 'Middle Ages'], [1450, 'Early Modern'], [1789, 'Age of Revolutions'], [1914, 'Modern Era'], [LAST + 1, 'Future'],
+  [500, 'Middle Ages'], [1450, 'Early Modern'], [1789, 'Age of Revolutions'], [1914, 'Modern Era'],
 ];
 
 const between = (v, a, b, c, d) => c + ((v - a) / (b - a)) * (d - c);
 
 // In a zoomed view, years outside it get a position below 0 or above 1. They lie off the screen.
-export function yearToPos(year, { first, last, past, future, view } = range) {
+export function yearToPos(year, { first, last, past, view } = range) {
   if (view) return between(year, view.from, view.to, 0, 1);
   const y = Math.max(first, Math.min(last, year));
   if (y < FIRST) return past * (1 - Math.log1p((FIRST - y) / DEEP) / Math.log1p((FIRST - first) / DEEP));
-  if (y > LAST) return 1 - future * (1 - Math.log1p((y - LAST) / FAR) / Math.log1p((last - LAST) / FAR));
   const i = Math.max(1, STOPS.findIndex(([at]) => y <= at));
-  return past + (1 - past - future) * between(y, STOPS[i - 1][0], STOPS[i][0], STOPS[i - 1][1], STOPS[i][1]);
+  return past + (1 - past) * between(y, STOPS[i - 1][0], STOPS[i][0], STOPS[i - 1][1], STOPS[i][1]);
 }
 
 export function posToYear(pos) {
   const p = Math.max(0, Math.min(1, pos));
   if (range.view) return clampYear(between(p, 0, 1, range.view.from, range.view.to));
   if (p < range.past) return tidy(FIRST - DEEP * Math.expm1((1 - p / range.past) * Math.log1p((FIRST - range.first) / DEEP)));
-  if (p > 1 - range.future) return tidy(LAST + FAR * Math.expm1((1 - (1 - p) / range.future) * Math.log1p((range.last - LAST) / FAR)));
-  const h = Math.min(1, (p - range.past) / (1 - range.past - range.future));
+  const h = Math.min(1, (p - range.past) / (1 - range.past));
   const i = Math.max(1, STOPS.findIndex(([, at]) => h <= at));
   return clampYear(between(h, STOPS[i - 1][1], STOPS[i][1], STOPS[i - 1][0], STOPS[i][0]));
 }
@@ -119,7 +114,7 @@ export function centuryOf(year) {
 // The line under the big year.
 export function chapterOf(year) {
   if (recorded(year)) return `${eraOf(year)}, ${centuryOf(year)}`;
-  const n = Math.abs(year - LAST);
+  const n = LAST - year;
   const about = new Intl.NumberFormat('en', { maximumSignificantDigits: 2, ...(n >= 1e6 && { notation: 'compact', compactDisplay: 'long' }) }).format(n);
-  return `${eraOf(year)}, about ${about} years ${year < 0 ? 'ago' : 'from now'}`;
+  return `${eraOf(year)}, about ${about} years ago`;
 }

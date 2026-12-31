@@ -39,7 +39,8 @@ Then open the address it prints.
 - Old borders are estimates, and they get rougher the further back you go.
 - An empty area means no state is on record there. It does not mean nobody lived there.
 - Many myths have a date in their own tradition, and the card names the source. Where nobody recorded one, the year is a guess and is marked "estimated".
-- The timeline grows when a ticked myth is older than 10,000 BC or still to come, and shrinks back when you untick it. Indian myths reach from 3.9 million BC to 428,899 AD. Out there the line is dashed, the steps are bigger, and only myths show, because no map covers those years.
+- The timeline always ends in the present year. The small rings next to +100 take you there. A myth that is still to come, such as Kalki, has a card but no place on the line.
+- The timeline grows when a ticked myth is older than 10,000 BC, and shrinks back when you untick it. Indian myths reach back to 3.9 million BC. Out there the line is dashed, the steps are bigger, and only myths show, because no map covers those years.
 - The places of myths come from tradition. Some of these beliefs are living religions today.
 - No old map shows a kingdom of myth. Each land is drawn from the words of a source. The card tells you which words, and which lines are a guess. It is a drawing, not a recorded border.
 - The satellite view shows the land as it is today.

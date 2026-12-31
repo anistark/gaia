@@ -18,7 +18,7 @@ test('there is no year 0', () => {
   assert.equal(clampYear(0), 1);
 });
 test('years are written and read the same way', () => {
-  for (const y of [-10000, -100, -1, 1, 476, 1066, 2026]) assert.equal(parseYear(formatYear(y)), y);
+  for (const y of [-10000, -100, -1, 1, 476, 1066, LAST]) assert.equal(parseYear(formatYear(y)), y);
   assert.equal(parseYear('100bc'), -100);
   assert.equal(parseYear('0'), null);
   assert.equal(parseYear('Rome'), null);
@@ -30,18 +30,18 @@ test('years are written and read the same way', () => {
 });
 test('timeline positions round trip', () => {
   assert.equal(yearToPos(-10000), 0);
-  assert.equal(yearToPos(2026), 1);
-  for (let y = 1500; y <= 2026; y += 7) assert.equal(posToYear(yearToPos(y)), y);
+  assert.equal(LAST, new Date().getFullYear());
+  assert.equal(yearToPos(LAST), 1);
+  for (let y = 1500; y <= LAST; y += 7) assert.equal(posToYear(yearToPos(y)), y);
 });
-test('the timeline stretches to hold any year, and shrinks back', () => {
+test('the timeline stretches back to hold any year, but never past the present', () => {
   const history = { ...range };
   assert.deepEqual(rangeFor([]), history);
   assert.deepEqual(rangeFor([{ from: -9000, to: 1500 }]), history);
-  for (const [from, to] of [[-10001, 1], [-3891102, 428899], [-155520000000000, 2027], [-500, 9e9], [2500, 2600]]) {
+  for (const [from, to] of [[-10001, 1], [-3891102, 428899], [-155520000000000, LAST + 1], [-500, 9e9], [LAST + 500, LAST + 600]]) {
     const next = rangeFor([{ from, to }]);
-    assert.ok(next.first <= Math.min(from, FIRST) && next.last >= Math.max(to, LAST));
+    assert.ok(next.first <= Math.min(from, FIRST) && next.last === LAST);
     assert.equal(next.past > 0, from < FIRST);
-    assert.equal(next.future > 0, to > LAST);
     Object.assign(range, next);
     assert.deepEqual([yearToPos(next.first), yearToPos(next.last)], [0, 1]);
     assert.deepEqual([posToYear(0), posToYear(1)], [next.first, next.last]);
@@ -52,9 +52,10 @@ test('the timeline stretches to hold any year, and shrinks back', () => {
       assert.ok(Math.abs(yearToPos(y) - p) < 0.01, `${y} sits where it was picked`);
       before = y;
     }
-    for (const y of [from, FIRST, -100, 1, 1066, LAST, to]) assert.equal(clampYear(y), y);
-    assert.equal(parseYear(formatYear(from)), from);
-    assert.equal(parseYear(formatYear(to)), to);
+    for (const y of [Math.min(from, LAST), FIRST, -100, 1, 1066, LAST]) assert.equal(clampYear(y), y);
+    assert.equal(clampYear(LAST + 1), LAST);
+    assert.equal(parseYear(formatYear(LAST + 1)), null);
+    if (from < LAST) assert.equal(parseYear(formatYear(from)), from);
     // Steps grow with the distance, but one never jumps past the edge of history.
     for (let y = next.first; y < FIRST; y = addYears(y, 100 * pace(y))) assert.ok(addYears(y, 100 * pace(y)) <= FIRST + 100);
   }
@@ -130,7 +131,8 @@ test('ticked myths stretch the timeline, and estimates say so', () => {
   assert.deepEqual(mythRange(new Set(['greek', 'norse'])), { ...range });
   for (const t of TRADITIONS) {
     const { first, last } = mythRange(new Set([t.id]));
-    for (const s of [...t.all, ...t.ages]) assert.ok(first <= s.from && last >= s.to, s.name ?? s.title);
+    assert.equal(last, LAST);
+    for (const s of [...t.all, ...t.ages]) assert.ok(first <= s.from, s.name ?? s.title);
   }
   assert.equal(mythWhen(rama), '2,163,102 BC to 867,102 BC');
   assert.equal(mythWhen(mythOf('indian', 'kalki-still-to-come')), 'still to come, in 428,899 AD');
@@ -188,7 +190,7 @@ test('a story to slide through zooms the timeline in, and back out', () => {
     Object.assign(range, { view: { from: g.from, to: g.to } });
     assert.deepEqual([yearToPos(g.from), yearToPos(g.to)], [0, 1]);
     for (let y = g.from; y <= g.to; y++) if (y) assert.equal(posToYear(yearToPos(y)), y);
-    assert.ok(yearToPos(g.from - 1) < 0 && yearToPos(2026) > 0.99);
+    assert.ok(yearToPos(g.from - 1) < 0 && yearToPos(LAST) > 0.99);
     Object.assign(range, history);
   }
   const view = { lat: 26, lng: 77, zoom: 4.4 };

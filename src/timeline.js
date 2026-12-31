@@ -27,16 +27,12 @@ export function createTimeline({ year, month, onYear, onGlide, onMonth, onScale,
   const place = (y) => (morph ? yearToPos(y, morph.from) * (1 - morph.k) + yearToPos(y) * morph.k : yearToPos(y));
   const toX = (y) => inset() + place(y) * (track.clientWidth - inset() * 2);
 
-  // 1, 2, 3 ... 9 of every power of ten that lies outside recorded history, as on any logarithmic scale.
+  // 1, 2, 3 ... 9 of every power of ten that lies before recorded history, as on any logarithmic scale.
   function outside() {
     const first = Math.min(range.first, morph?.from.first ?? FIRST);
-    const last = Math.max(range.last, morph?.from.last ?? LAST);
     const years = [];
-    for (let unit = 1000; unit <= Math.max(-first, last); unit *= 10)
-      for (let i = 1; i < 10; i++) {
-        if (-i * unit < FIRST && -i * unit >= first) years.push(-i * unit);
-        if (i * unit > LAST && i * unit <= last) years.push(i * unit);
-      }
+    for (let unit = 1000; unit <= -first; unit *= 10)
+      for (let i = 1; i < 10; i++) if (-i * unit < FIRST && -i * unit >= first) years.push(-i * unit);
     return years;
   }
 
@@ -76,23 +72,19 @@ export function createTimeline({ year, month, onYear, onGlide, onMonth, onScale,
     const line = g.createLinearGradient(0, 0, w, 0);
     for (let i = 0; i <= 20; i++) line.addColorStop(i / 20, `rgba(242, 236, 224, ${0.5 * fade((w * i) / 20)})`);
     g.fillStyle = line;
-    // Before and after recorded history the line is broken, because the scale is a different one there.
+    // Before recorded history the line is broken, because the scale is a different one there.
     const past = !range.view && (range.past || morph?.from.past);
-    const future = !range.view && (range.future || morph?.from.future);
     const from = past ? toX(FIRST) : 0;
-    const to = future ? toX(LAST) : w;
-    g.fillRect(from, base, to - from, 1);
-    if (past || future) g.fillStyle = 'rgba(242, 236, 224, 0.5)'; // no fade, there is little else to see out there
+    g.fillRect(from, base, w - from, 1);
+    if (past) g.fillStyle = 'rgba(242, 236, 224, 0.5)'; // no fade, there is little else to see out there
     for (let x = from - 8; x > -8; x -= 8) g.fillRect(x, base, 4, 1);
-    for (let x = to + 4; x < w; x += 8) g.fillRect(x, base, 4, 1);
-    for (const y of past || future ? outside() : []) {
+    for (const y of past ? outside() : []) {
       const major = /^10*$/.test(Math.abs(y));
       g.globalAlpha = major ? 0.8 : 0.4;
       g.fillRect(toX(y), base - (major ? 7 : 4), 1, major ? 7 : 4);
     }
     g.globalAlpha = 1;
     if (past) g.fillRect(from, base - 14, 1, 14);
-    if (future) g.fillRect(to, base - 14, 1, 14);
     const near = range.view && closeUp(w);
     if (near) {
       g.fillStyle = 'rgba(242, 236, 224, 0.4)';
@@ -105,11 +97,11 @@ export function createTimeline({ year, month, onYear, onGlide, onMonth, onScale,
     g.font = '12px "Dune Rise", "JetBrains Mono Variable", monospace';
     g.textAlign = 'center';
     // The ends come first, so when room is short it is the years between them that go without a name.
-    const ends = [range.past && range.first, range.past && FIRST, range.future && range.last, range.future && LAST].filter(Boolean);
+    const ends = [range.past && range.first, range.past && FIRST, LAST].filter(Boolean);
     const taken = [];
     for (const y of near ? near.big : [...ends, ...outside().filter((v) => /^10*$/.test(Math.abs(v))), ...LABELS]) {
       if (toX(y) < 0 || toX(y) > w) continue;
-      const text = (Math.abs(y) >= 1e5 ? `${short(Math.abs(y))} ${y < 0 ? 'BC' : 'AD'}` : formatYear(y)).toLowerCase(); // see the note on Dune Rise in the CSS
+      const text = (y <= -1e5 ? `${short(-y)} BC` : formatYear(y)).toLowerCase(); // see the note on Dune Rise in the CSS
       const half = g.measureText(text).width / 2;
       const x = Math.max(half + 6, Math.min(w - half - 6, toX(y)));
       if (taken.some(([a, b]) => x - half < b + 14 && x + half > a - 14)) continue;
@@ -129,6 +121,7 @@ export function createTimeline({ year, month, onYear, onGlide, onMonth, onScale,
     movePin(toX(y));
     onGlide(y);
     $('era').textContent = chapterOf(clampYear(y));
+    $('now').setAttribute('aria-disabled', String(clampYear(y) === LAST));
     track.setAttribute('aria-valuenow', clampYear(y));
     track.setAttribute('aria-valuetext', formatYear(clampYear(y)));
   }
@@ -197,6 +190,10 @@ export function createTimeline({ year, month, onYear, onGlide, onMonth, onScale,
     stop();
     go(held(addYears(current, Number(b.dataset.step) * pace(current))));
   }));
+  $('now').addEventListener('click', () => {
+    stop();
+    go(LAST);
+  });
   big.addEventListener('focus', () => {
     stop();
     big.select();
@@ -263,7 +260,7 @@ export function createTimeline({ year, month, onYear, onGlide, onMonth, onScale,
     track.setAttribute('aria-valuemax', range.view?.to ?? range.last);
   };
 
-  // Makes room for years before or after recorded history, takes it back, or zooms in on a story.
+  // Makes room for years before recorded history, takes it back, or zooms in on a story.
   let stretching = null;
   function stretch(next) {
     const same = (a, b) => a.first === b.first && a.last === b.last && a.view?.from === b.view?.from && a.view?.to === b.view?.to;
