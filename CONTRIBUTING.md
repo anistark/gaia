@@ -98,6 +98,8 @@ just events
 
 `.github/workflows/deploy.yml` tests, builds and publishes the site to GitHub Pages. It runs on every push to `main`, so anything merged there goes live once the tests and the build pass. Maintainers can also start it by hand from the Actions tab. In a fork, turn on Pages first (Settings, Pages, Source: GitHub Actions).
 
+The live site counts visits with Google Analytics, through the Google Tag Manager container named in `index.html`. It only loads on `anistark.github.io`, so local runs and forks send nothing. To count visits to your own copy, change the address and the container there.
+
 ## Licence
 
 Gaia's code is under the [MIT License](LICENSE). By sending a change you agree to share it under the same licence. Only add code and packages whose licence allows that, so no GPL code.

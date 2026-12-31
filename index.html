@@ -38,6 +38,16 @@
     "sameAs": "https://github.com/anistark/gaia"
   }
   </script>
+  <!-- Google Tag Manager, which loads Google Analytics. Only on the live site, so local runs and forks are not counted. -->
+  <script>
+    if (location.hostname === 'anistark.github.io') {
+      (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+      new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+      j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+      'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+      })(window,document,'script','dataLayer','GTM-KCDV3ZXV');
+    }
+  </script>
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -164,6 +174,8 @@
       <li>NASA Blue Marble. <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX, CC BY 4.0, with modified Copernicus Sentinel data 2016 and 2017.</li>
       <li>Terrain Tiles on AWS, and Natural Earth for today's borders and the coasts of the myth kingdoms.</li>
     </ul>
+    <h3>Privacy</h3>
+    <p>This site uses Google Analytics to count visits. It sets cookies and tells Google which page you opened and roughly where you are. The year and place in the address are not sent, but the links to other sites that you click are, such as a Wikipedia article.</p>
     <h3>Code</h3>
     <p>Gaia is open source under the MIT licence. <a href="https://github.com/anistark/gaia" target="_blank" rel="noopener">See the code on GitHub</a>.</p>
     <p>Reading Gaia with a script or an AI agent? Start at <a href="llms.txt" target="_blank">llms.txt</a>, which leads to plain text pages of every century.</p>
