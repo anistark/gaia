@@ -353,15 +353,22 @@ dialog li + li { margin-top: 8px; }
 @supports not (backdrop-filter: blur(1px)) { .glass { background: rgba(14, 15, 19, 0.94); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } #fix.moving { text-shadow: none; } #fix span::after { content: none; } }
 dialog .brand { padding-left: 3px; font: 400 42px/1.2 var(--brand); letter-spacing: 0.2em; margin-bottom: 18px; }
-/* The logo stays put in the right half while the text scrolls on the left. */
+.social { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.social a { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--soft); transition: color 0.2s, background 0.2s; }
+.social a:hover { color: var(--lamp); background: rgba(255, 255, 255, 0.12); }
+.social svg { width: 24px; height: 24px; fill: currentColor; }
+/* The logo stays put in the right half while the text scrolls on the left. The social links fill the gap under it. */
 @media (min-width: 900px) {
+  dialog { --logo: min(42.5vw - 72px, 84vh - 180px); }
   dialog .scroll { padding: 40px calc(50% + 24px) 40px 44px; }
-  dialog .masthead img { position: absolute; top: 0; bottom: 0; left: 75%; width: min(50% - 72px, 84vh - 80px); height: auto; margin: auto 0; transform: translateX(-50%); }
+  dialog .masthead img { position: absolute; top: 0; bottom: 0; left: 75%; width: var(--logo); height: auto; margin: auto 0; transform: translateX(-50%); }
+  .social { position: absolute; top: calc(50% + var(--logo) / 2); bottom: 0; left: 75%; transform: translateX(-50%); }
 }
 /* With less room the text gets the full width and only the name sits beside the logo. */
 @media (max-width: 899px) {
   dialog .masthead { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; margin-bottom: 18px; }
   dialog .masthead img { width: 50%; height: auto; margin: 12px 0 0; }
   dialog .brand { margin: 12px 0 0; }
+  .social { margin-bottom: 18px; }
 }
 @media (max-width: 699px) { dialog { width: calc(100vw - 32px); } dialog .brand { font-size: 28px; } }
