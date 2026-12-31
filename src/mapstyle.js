@@ -267,24 +267,22 @@ const RETICLE = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128
 const hatch = (c, back) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path ${back ? 'transform="matrix(-1 0 0 1 24 0)" ' : ''}d="M-6 6L6-6M-6 30L30-6M18 30L30 18" stroke="${c}" stroke-width="4"/></svg>`;
 const STIPPLE = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="${LAMP}"><circle cx="6" cy="6" r="1.500"/><circle cx="18" cy="18" r="1.500"/></svg>`;
 
-function addSvg(map, name, svg, size) {
+// Gives the name with the picture, or nothing if the browser cannot read it.
+function loadSvg(name, svg, size) {
   return new Promise((resolve) => {
     const img = new Image(size, size);
-    img.onload = () => {
-      map.addImage(name, img, { pixelRatio: 2 });
-      resolve();
-    };
-    img.onerror = resolve;
+    img.onload = () => resolve([[name, img]]);
+    img.onerror = () => resolve([]);
     img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   });
 }
 
-export const addImages = (map) => Promise.all([
-  ...Object.keys(SHAPES).map((k) => addSvg(map, k, iconSvg(k, 96), 96)),
-  addSvg(map, 'reticle', RETICLE, 128),
-  addSvg(map, 'stipple', STIPPLE, 24),
-  addSvg(map, 'lock', iconSvg('lock', 96), 96),
+export const loadImages = async () => (await Promise.all([
+  ...Object.keys(SHAPES).map((k) => loadSvg(k, iconSvg(k, 96), 96)),
+  loadSvg('reticle', RETICLE, 128),
+  loadSvg('stipple', STIPPLE, 24),
+  loadSvg('lock', iconSvg('lock', 96), 96),
   ...Object.entries(COLOURS).flatMap(([id, c]) => [
-    addSvg(map, `hatch-${id}`, hatch(c), 24), addSvg(map, `hatch-${id}-back`, hatch(c, true), 24), addSvg(map, `star-${id}`, iconSvg(`star-${id}`, 96), 96), addSvg(map, `guess-${id}`, iconSvg(`guess-${id}`, 96), 96),
+    loadSvg(`hatch-${id}`, hatch(c), 24), loadSvg(`hatch-${id}-back`, hatch(c, true), 24), loadSvg(`star-${id}`, iconSvg(`star-${id}`, 96), 96), loadSvg(`guess-${id}`, iconSvg(`guess-${id}`, 96), 96),
   ]),
-]);
+])).flat();
